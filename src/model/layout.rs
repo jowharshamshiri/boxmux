@@ -514,6 +514,7 @@ mod tests {
             content: Some("Deploy".into()),
             script: None,
             confirm: None,
+            copy: None,
             redirect_output: None,
             append_output: None,
             ..Default::default()

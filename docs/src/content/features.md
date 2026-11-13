@@ -77,6 +77,8 @@ See the [Configuration Reference](/docs/configuration).
 - A menu replaced over the control socket keeps the selected entry, by id, and its scroll.
 - A choice with `confirm` asks first, in a window over the layout with its own text and
   answers, and runs only on an answer that does not cancel.
+- A choice with `copy` copies its label (`copy: true`) or a declared text to the clipboard
+  through the terminal (OSC 52) instead of running a script, and a notice says what it copied.
 - `hot_keys` bind key names to choice ids; `on_keypress` binds key names to scripts in the
   app, a layout or a box.
 - A box with several outputs shows them as tabs in its top border. Tabs opened by runs can be

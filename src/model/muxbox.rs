@@ -394,6 +394,7 @@ mod tests {
             content: Some(format!("Choice {}", id)),
             script: Some(vec![format!("echo {}", id)]),
             confirm: None,
+            copy: None,
             redirect_output: None,
             append_output: None,
             execution_mode: ExecutionMode::default(),

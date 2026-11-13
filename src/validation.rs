@@ -262,10 +262,28 @@ pub fn validate_semantics(app: &App) -> Result<(), Vec<ValidationError>> {
                     "an emit choice only tells the control socket's subscribers it was selected and runs nothing; this one also has a script".into(),
                 );
             }
+            if choice.emit.is_some() && choice.copy.is_some() {
+                error(
+                    format!("{}.choices[{}].emit", location, i),
+                    "an emit choice only tells the control socket's subscribers it was selected and does nothing else; this one also copies text".into(),
+                );
+            }
             if choice.script.is_none() && choice.redirect_output.is_some() {
                 error(
                     format!("{}.choices[{}]", location, i),
                     "redirect_output needs a script whose output it redirects".into(),
+                );
+            }
+            if choice.copy.is_some() && choice.script.is_some() {
+                error(
+                    format!("{}.choices[{}].copy", location, i),
+                    "a choice either copies text or runs a script, not both".into(),
+                );
+            }
+            if choice.copied_text().is_some_and(|text| text.is_empty()) {
+                error(
+                    format!("{}.choices[{}].copy", location, i),
+                    "copy: true copies the label, which is empty".into(),
                 );
             }
             if choice.output == ChoiceOutput::None {
@@ -641,6 +659,37 @@ app:
     }
 
     #[test]
+    fn a_copy_choice_runs_no_script_and_copies_no_empty_label() {
+        let errors = semantic_errors(
+            r#"
+app:
+  layouts:
+    - id: main
+      children:
+        - id: menu
+          position: {x1: "0", y1: "0", x2: "9", y2: "9"}
+          choices:
+            - {id: both, content: Both, copy: true, script: ["echo"]}
+            - {id: blank, content: "\e[1m\e[0m", copy: true}
+            - {id: fine, content: Fine, copy: true}
+            - {id: text, copy: "echo hi"}
+"#,
+        );
+        assert_eq!(errors.len(), 2, "{:#?}", errors);
+        for expected in [
+            "choices[0].copy: a choice either copies text or runs a script, not both",
+            "choices[1].copy: copy: true copies the label, which is empty",
+        ] {
+            assert!(
+                errors.iter().any(|e| e.contains(expected)),
+                "{}: {:#?}",
+                expected,
+                errors
+            );
+        }
+    }
+
+    #[test]
     fn an_emit_choice_runs_nothing() {
         let errors = semantic_errors(
             r#"
@@ -654,6 +703,7 @@ app:
             - {id: ship, emit: ship-prod}
             - {id: both, emit: ship-prod, script: ["true"]}
             - {id: placed, emit: ship-prod, redirect_output: log}
+            - {id: copied, emit: ship-prod, copy: true}
         - id: log
           position: {x1: "10", y1: "0", x2: "19", y2: "9"}
 "#,
@@ -664,6 +714,7 @@ app:
             vec![
                 format!("{at}[1].emit: an emit choice only tells the control socket's subscribers it was selected and runs nothing; this one also has a script"),
                 format!("{at}[2]: redirect_output needs a script whose output it redirects"),
+                format!("{at}[3].emit: an emit choice only tells the control socket's subscribers it was selected and does nothing else; this one also copies text"),
             ]
         );
     }
