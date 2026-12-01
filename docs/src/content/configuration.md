@@ -272,7 +272,7 @@ A box with one tab shows its `title` in the top border. A box with several tabs 
 
 Text that fits in the box is centered horizontally and vertically. The content area keeps a one-column margin inside the border. A terminal (`execution_mode: Pty`) fills the whole inside of the border.
 
-Script output, `content` and a `file`'s text keep their SGR color sequences, so colored output is shown in color, and their OSC 8 hyperlinks, which your terminal shows as links (see [Hyperlinks](styling/theme#hyperlinks)). Other control sequences are removed.
+Script output, `content` and a `file`'s text keep their SGR color sequences, so colored output is shown in color, and their OSC 8 hyperlinks, which your terminal shows as links (see [Hyperlinks](styling/theme#hyperlinks)). The sequences are read as a terminal box reads them: the attributes and colors [PTY Features](pty-features#terminal-emulator) lists, with parameters separated by semicolons and a parameter's sub-parameters by colons, so `4:3` is a (curly) underline and `38:2::r:g:b` a 24-bit color. Other control sequences are removed.
 
 ## File Boxes
 

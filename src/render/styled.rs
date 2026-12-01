@@ -9,6 +9,7 @@
 
 use super::screen::{Attrs, Color, Style};
 use crate::link::{self, Link, LinkChange};
+use crate::sgr::{self, Op};
 use crate::text::{read_escape, Escape};
 use crate::width::{clusters, width, Glyph};
 use std::sync::Arc;
@@ -104,87 +105,42 @@ pub fn width_of(glyphs: &[StyledGlyph]) -> usize {
     glyphs.iter().map(StyledGlyph::width).sum()
 }
 
-/// Applies one SGR parameter list (the text between `ESC [` and `m`) to `style`.
+/// Applies one SGR parameter list (the text between `ESC [` and `m`) to `style`, read as
+/// [`crate::sgr`] reads it. Resets and default colors return to `base`, the box's colors.
 pub fn apply_sgr(params: &str, style: &mut Style, base: Style) {
-    // Both `;` and `:` separate parameters (`38:5:196` is the ITU form of `38;5;196`).
-    let values: Vec<Option<u16>> = if params.is_empty() {
-        vec![Some(0)]
-    } else {
-        params
-            .split([';', ':'])
-            .map(|p| {
-                if p.is_empty() {
-                    Some(0)
-                } else {
-                    p.parse().ok()
-                }
-            })
-            .collect()
-    };
-    let mut i = 0;
-    while i < values.len() {
-        let Some(code) = values[i] else {
-            // An unparsable parameter makes the rest of the sequence meaningless.
-            return;
-        };
-        match code {
-            0 => *style = base,
-            1 => style.attrs.insert(Attrs::BOLD),
-            2 => style.attrs.insert(Attrs::DIM),
-            3 => style.attrs.insert(Attrs::ITALIC),
-            4 => style.attrs.insert(Attrs::UNDERLINE),
-            5 | 6 => style.attrs.insert(Attrs::BLINK),
-            7 => style.attrs.insert(Attrs::REVERSE),
-            8 => style.attrs.insert(Attrs::HIDDEN),
-            9 => style.attrs.insert(Attrs::STRIKETHROUGH),
-            21 => style.attrs.insert(Attrs::UNDERLINE),
-            22 => {
+    for op in sgr::operations(&sgr::parameters(params)) {
+        match op {
+            Op::Reset => *style = base,
+            Op::Bold => style.attrs.insert(Attrs::BOLD),
+            Op::Dim => style.attrs.insert(Attrs::DIM),
+            Op::Italic => style.attrs.insert(Attrs::ITALIC),
+            Op::Underline => style.attrs.insert(Attrs::UNDERLINE),
+            Op::Blink => style.attrs.insert(Attrs::BLINK),
+            Op::Reverse => style.attrs.insert(Attrs::REVERSE),
+            Op::Hidden => style.attrs.insert(Attrs::HIDDEN),
+            Op::Strikethrough => style.attrs.insert(Attrs::STRIKETHROUGH),
+            Op::NormalIntensity => {
                 style.attrs.remove(Attrs::BOLD);
                 style.attrs.remove(Attrs::DIM);
             }
-            23 => style.attrs.remove(Attrs::ITALIC),
-            24 => style.attrs.remove(Attrs::UNDERLINE),
-            25 => style.attrs.remove(Attrs::BLINK),
-            27 => style.attrs.remove(Attrs::REVERSE),
-            28 => style.attrs.remove(Attrs::HIDDEN),
-            29 => style.attrs.remove(Attrs::STRIKETHROUGH),
-            30..=37 => style.fg = Color::AnsiValue((code - 30) as u8),
-            39 => style.fg = base.fg,
-            40..=47 => style.bg = Color::AnsiValue((code - 40) as u8),
-            49 => style.bg = base.bg,
-            90..=97 => style.fg = Color::AnsiValue((code - 90 + 8) as u8),
-            100..=107 => style.bg = Color::AnsiValue((code - 100 + 8) as u8),
-            38 | 48 => {
-                let (color, used) = extended_color(&values[i + 1..]);
-                match color {
-                    Some(color) if code == 38 => style.fg = color,
-                    Some(color) => style.bg = color,
-                    None => return,
-                }
-                i += used;
-            }
-            _ => {}
+            Op::NoItalic => style.attrs.remove(Attrs::ITALIC),
+            Op::NoUnderline => style.attrs.remove(Attrs::UNDERLINE),
+            Op::NoBlink => style.attrs.remove(Attrs::BLINK),
+            Op::NoReverse => style.attrs.remove(Attrs::REVERSE),
+            Op::NoHidden => style.attrs.remove(Attrs::HIDDEN),
+            Op::NoStrikethrough => style.attrs.remove(Attrs::STRIKETHROUGH),
+            Op::Foreground(color) => style.fg = screen_color(color),
+            Op::Background(color) => style.bg = screen_color(color),
+            Op::DefaultForeground => style.fg = base.fg,
+            Op::DefaultBackground => style.bg = base.bg,
         }
-        i += 1;
     }
 }
 
-/// Parses the color after `38` or `48`: `5;N` (256 colors) or `2;R;G;B` (truecolor).
-/// Returns the color and how many parameters it used.
-fn extended_color(rest: &[Option<u16>]) -> (Option<Color>, usize) {
-    let byte = |i: usize| {
-        rest.get(i)
-            .copied()
-            .flatten()
-            .and_then(|v| u8::try_from(v).ok())
-    };
-    match rest.first().copied().flatten() {
-        Some(5) => (byte(1).map(Color::AnsiValue), 2),
-        Some(2) => match (byte(1), byte(2), byte(3)) {
-            (Some(r), Some(g), Some(b)) => (Some(Color::Rgb { r, g, b }), 4),
-            _ => (None, 0),
-        },
-        _ => (None, 0),
+fn screen_color(color: sgr::Color) -> Color {
+    match color {
+        sgr::Color::Indexed(n) => Color::AnsiValue(n),
+        sgr::Color::Rgb(r, g, b) => Color::Rgb { r, g, b },
     }
 }
 
@@ -291,6 +247,45 @@ mod tests {
 
         let chars = styled_glyphs("\x1b[38:5:33mx", BASE);
         assert_eq!(chars[0].style.fg, Color::AnsiValue(33));
+    }
+
+    #[test]
+    fn colon_sub_parameters_belong_to_their_parameter() {
+        // `4:3` is a curly underline, not an underline and then italic.
+        let chars = styled_glyphs("\x1b[4:3mx", BASE);
+        assert!(chars[0].style.attrs.contains(Attrs::UNDERLINE));
+        assert!(!chars[0].style.attrs.contains(Attrs::ITALIC));
+
+        // `4:0` is no underline, not an underline and then a reset to the box colors.
+        let chars = styled_glyphs("\x1b[1;4;31mx\x1b[4:0my", BASE);
+        assert!(!chars[1].style.attrs.contains(Attrs::UNDERLINE));
+        assert!(chars[1].style.attrs.contains(Attrs::BOLD));
+        assert_eq!(chars[1].style.fg, Color::AnsiValue(1));
+
+        // The empty sub-parameter is the color space; the color follows it.
+        let rgb = Color::Rgb {
+            r: 10,
+            g: 20,
+            b: 30,
+        };
+        let chars = styled_glyphs("\x1b[38:2::10:20:30mx\x1b[48:2::10:20:30my", BASE);
+        assert_eq!(chars[0].style.fg, rgb);
+        assert_eq!(chars[1].style.fg, rgb);
+        assert_eq!(chars[1].style.bg, rgb);
+
+        // Without the color space, and followed by a parameter of its own.
+        let chars = styled_glyphs("\x1b[38:2:10:20:30;1mx", BASE);
+        assert_eq!(chars[0].style.fg, rgb);
+        assert!(chars[0].style.attrs.contains(Attrs::BOLD));
+    }
+
+    #[test]
+    fn a_color_group_too_short_to_name_a_color_changes_nothing() {
+        // `38:2:10` has one of the three values a truecolor needs: the color stays what it was,
+        // and the parameters after it still apply.
+        let chars = styled_glyphs("\x1b[32m\x1b[38:2:10;1mx", BASE);
+        assert_eq!(chars[0].style.fg, Color::AnsiValue(2));
+        assert!(chars[0].style.attrs.contains(Attrs::BOLD));
     }
 
     #[test]

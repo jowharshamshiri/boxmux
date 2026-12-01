@@ -381,6 +381,35 @@ fn colon_separated_colors_and_underline_styles() {
 }
 
 #[test]
+fn colon_forms_read_as_the_renderer_reads_them() {
+    let emulator = after(10, 1, "\x1b[4:3mx");
+    let cell = &emulator.terminal_state.get_active_screen_ref()[0][0];
+    assert!(
+        cell.underline && !cell.italic,
+        "4:3 is a curly underline, not italic"
+    );
+    let emulator = after(10, 1, "\x1b[1;4;31m\x1b[4:0mx");
+    let cell = &emulator.terminal_state.get_active_screen_ref()[0][0];
+    assert!(!cell.underline, "4:0 is no underline");
+    assert!(cell.bold, "4:0 is not a reset");
+    assert_eq!(cell.fg_color, Some(TermColor::Indexed(1)));
+    let emulator = after(10, 1, "\x1b[38:2::10:20:30;48:2::10:20:30mx");
+    let cell = &emulator.terminal_state.get_active_screen_ref()[0][0];
+    assert_eq!(cell.fg_color, Some(TermColor::Rgb(10, 20, 30)));
+    assert_eq!(cell.bg_color, Some(TermColor::Rgb(10, 20, 30)));
+}
+
+#[test]
+fn a_color_group_too_short_to_name_a_color_changes_nothing() {
+    // `38:2:10` has one of the three values a truecolor needs: the color stays what it was,
+    // and the parameters after it still apply.
+    let emulator = after(10, 1, "\x1b[32m\x1b[38:2:10;1mx");
+    let cell = &emulator.terminal_state.get_active_screen_ref()[0][0];
+    assert_eq!(cell.fg_color, Some(TermColor::Indexed(2)));
+    assert!(cell.bold);
+}
+
+#[test]
 fn attributes_turn_on_and_off() {
     let emulator = after(
         10,

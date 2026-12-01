@@ -14,6 +14,7 @@ pub use cell::*;
 pub use state::*;
 
 use crate::link::Link;
+use crate::sgr::{self, Op};
 use crate::width::Glyph;
 use std::sync::Arc;
 use vte::{Params, Parser};
@@ -180,74 +181,33 @@ impl Emulator {
     /// Applies one SGR sequence. Parameters come either separated by semicolons
     /// (`38;2;r;g;b`) or as colon sub-parameters of one parameter (`38:2::r:g:b`, `4:3`).
     fn apply_sgr(&mut self, params: &Params) {
-        let groups: Vec<&[u16]> = params.iter().collect();
-        if groups.is_empty() {
-            self.terminal_state.current_attributes = TerminalCell::default();
-            return;
-        }
-        let mut i = 0;
-        while i < groups.len() {
-            let group = groups[i];
-            i += 1;
-            let attributes = &mut self.terminal_state.current_attributes;
-            match group[0] {
-                code @ (38 | 48 | 58) => {
-                    let color = if group.len() > 1 {
-                        extended_color(&group[1..], true)
-                    } else {
-                        // The color's parameters follow as separate parameters.
-                        let rest: Vec<u16> = groups[i..].iter().map(|g| g[0]).collect();
-                        let (color, used) = match rest.first() {
-                            Some(5) => (
-                                rest.get(1)
-                                    .and_then(|&n| u8::try_from(n).ok())
-                                    .map(TermColor::Indexed),
-                                2,
-                            ),
-                            Some(2) => (extended_color(&rest, false), 4),
-                            _ => (None, rest.len().min(1)),
-                        };
-                        i += used.min(rest.len());
-                        color
-                    };
-                    match code {
-                        38 => attributes.fg_color = color,
-                        48 => attributes.bg_color = color,
-                        // Underline color: underlines take the text color here.
-                        _ => {}
-                    }
-                }
-                0 => *attributes = TerminalCell::default(),
-                1 => attributes.bold = true,
-                2 => attributes.dim = true,
-                3 => attributes.italic = true,
-                // `4:0` is "no underline"; every other style is an underline.
-                4 => attributes.underline = group.get(1) != Some(&0),
-                5 | 6 => attributes.blink = true,
-                7 => attributes.reverse = true,
-                8 => attributes.hidden = true,
-                9 => attributes.strikethrough = true,
-                21 => attributes.underline = true,
-                22 => {
+        let parameters: Vec<&[u16]> = params.iter().collect();
+        let attributes = &mut self.terminal_state.current_attributes;
+        for op in sgr::operations(&parameters) {
+            match op {
+                Op::Reset => *attributes = TerminalCell::default(),
+                Op::Bold => attributes.bold = true,
+                Op::Dim => attributes.dim = true,
+                Op::Italic => attributes.italic = true,
+                Op::Underline => attributes.underline = true,
+                Op::Blink => attributes.blink = true,
+                Op::Reverse => attributes.reverse = true,
+                Op::Hidden => attributes.hidden = true,
+                Op::Strikethrough => attributes.strikethrough = true,
+                Op::NormalIntensity => {
                     attributes.bold = false;
                     attributes.dim = false;
                 }
-                23 => attributes.italic = false,
-                24 => attributes.underline = false,
-                25 => attributes.blink = false,
-                27 => attributes.reverse = false,
-                28 => attributes.hidden = false,
-                29 => attributes.strikethrough = false,
-                n @ 30..=37 => attributes.fg_color = Some(TermColor::Indexed((n - 30) as u8)),
-                39 => attributes.fg_color = None,
-                n @ 40..=47 => attributes.bg_color = Some(TermColor::Indexed((n - 40) as u8)),
-                49 => attributes.bg_color = None,
-                n @ 90..=97 => attributes.fg_color = Some(TermColor::Indexed((n - 90 + 8) as u8)),
-                n @ 100..=107 => {
-                    attributes.bg_color = Some(TermColor::Indexed((n - 100 + 8) as u8))
-                }
-                // Fonts, frames, overlines and ideogram marks are not shown.
-                other => log::debug!("SGR {} is not shown", other),
+                Op::NoItalic => attributes.italic = false,
+                Op::NoUnderline => attributes.underline = false,
+                Op::NoBlink => attributes.blink = false,
+                Op::NoReverse => attributes.reverse = false,
+                Op::NoHidden => attributes.hidden = false,
+                Op::NoStrikethrough => attributes.strikethrough = false,
+                Op::Foreground(color) => attributes.fg_color = Some(term_color(color)),
+                Op::Background(color) => attributes.bg_color = Some(term_color(color)),
+                Op::DefaultForeground => attributes.fg_color = None,
+                Op::DefaultBackground => attributes.bg_color = None,
             }
         }
     }
@@ -362,19 +322,10 @@ impl Emulator {
 /// A color from the parameters after 38, 48 or 58: `5;n` for a palette entry, `2;r;g;b` for
 /// a 24-bit color. In the colon form (`colon`), `2` may be followed by a color space id before
 /// the components.
-fn extended_color(params: &[u16], colon: bool) -> Option<TermColor> {
-    let byte = |i: usize| params.get(i).and_then(|&n| u8::try_from(n).ok());
-    match params.first()? {
-        5 => byte(1).map(TermColor::Indexed),
-        2 => {
-            let start = if colon && params.len() >= 5 { 2 } else { 1 };
-            Some(TermColor::Rgb(
-                byte(start)?,
-                byte(start + 1)?,
-                byte(start + 2)?,
-            ))
-        }
-        _ => None,
+fn term_color(color: sgr::Color) -> TermColor {
+    match color {
+        sgr::Color::Indexed(n) => TermColor::Indexed(n),
+        sgr::Color::Rgb(r, g, b) => TermColor::Rgb(r, g, b),
     }
 }
 

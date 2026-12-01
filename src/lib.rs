@@ -6,6 +6,7 @@ pub mod platform;
 pub mod plugin;
 pub mod render;
 pub mod runtime;
+pub mod sgr;
 pub mod socket;
 pub mod table;
 pub mod terminal;
