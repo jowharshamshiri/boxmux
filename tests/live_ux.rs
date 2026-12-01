@@ -6,8 +6,9 @@ use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
@@ -25,6 +26,39 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 
 fn binary() -> &'static str {
     env!("CARGO_BIN_EXE_boxmux")
+}
+
+/// Held while this test binary opens a pseudo-terminal or starts a process, so it does one at a
+/// time, whichever test thread asks.
+///
+/// portable-pty opens a PTY's two ends and only then marks them close-on-exec, so a process that
+/// another test thread starts in between inherits them. On FreeBSD a child that holds another
+/// test's terminal makes that test's boxmux fail to take its own as its controlling terminal
+/// (TIOCSCTTY: "Operation not permitted"), at random, when the tests run in parallel. Under the
+/// lock, a PTY's ends are close-on-exec before any other process starts.
+static STARTING: Mutex<()> = Mutex::new(());
+
+fn starting() -> MutexGuard<'static, ()> {
+    // A test that panicked while it held the lock has failed already, and left nothing half-done
+    // that the next one could trip on: opening the PTY or starting the process either finished or
+    // failed. Its poison would only fail every other test with an error of its own.
+    STARTING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Runs `command` to its end, started under [`STARTING`], and returns what it printed.
+fn run_to_end(command: &mut Command) -> Output {
+    let child = {
+        let _starting = starting();
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+    };
+    child
+        .expect("the program starts")
+        .wait_with_output()
+        .expect("its output is read")
 }
 
 /// A temporary directory holding one test's configuration, socket, log and marker files.
@@ -98,15 +132,19 @@ impl Fixture {
     }
 
     /// Runs `boxmux --socket <socket> <args>` as a control client.
-    fn control(&self, args: &[&str]) -> std::process::Output {
-        let mut child = Command::new(binary())
-            .arg("--socket")
-            .arg(self.socket())
-            .args(args)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .expect("the control client starts");
+    fn control(&self, args: &[&str]) -> Output {
+        let mut child = {
+            let _starting = starting();
+            Command::new(binary())
+                .arg("--socket")
+                .arg(self.socket())
+                .args(args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("the control client starts")
+        };
         let start = Instant::now();
         loop {
             if child.try_wait().unwrap().is_some() {
@@ -174,6 +212,7 @@ impl LiveBoxMux {
         screen: Screen,
         fixed_theme: bool,
     ) -> LiveBoxMux {
+        let starting = starting();
         let pair = native_pty_system()
             .openpty(PtySize {
                 rows: screen.height as u16,
@@ -195,6 +234,7 @@ impl LiveBoxMux {
         command.cwd(fixture.tmp.path());
         command.env("TERM", "xterm-256color");
         let child = pair.slave.spawn_command(command).expect("boxmux starts");
+        drop(starting);
         drop(pair.slave);
         let writer = pair.master.take_writer().unwrap();
         let mut reader = pair.master.try_clone_reader().unwrap();
@@ -927,12 +967,12 @@ fn a_termination_signal_restores_the_terminal() {
 fn an_invalid_configuration_is_reported_and_exits_with_failure() {
     let fixture = Fixture::new();
     let config = fixture.write_config("app:\n  layouts:\n    - id: main\n      children:\n        - id: a\n          position: {x1: \"0\", y1: \"0\", x2: \"5\", y2: \"5\"}\n          border_color: purple\n");
-    let output = Command::new(binary())
-        .arg(&config)
-        .arg("--socket")
-        .arg(fixture.socket())
-        .output()
-        .unwrap();
+    let output = run_to_end(
+        Command::new(binary())
+            .arg(&config)
+            .arg("--socket")
+            .arg(fixture.socket()),
+    );
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("border_color"), "{}", stderr);
@@ -1521,7 +1561,7 @@ fn the_socket_option_goes_before_or_after_a_control_command_but_interface_option
         vec!["--socket", socket.as_str(), "query_pty_status", "b"],
         vec!["query_pty_status", "--socket", socket.as_str(), "b"],
     ] {
-        let output = Command::new(binary()).args(&args).output().unwrap();
+        let output = run_to_end(Command::new(binary()).args(&args));
         let stderr = String::from_utf8_lossy(&output.stderr);
         // Nothing listens on the socket: the command was understood and tried to connect.
         assert!(
@@ -1531,10 +1571,8 @@ fn the_socket_option_goes_before_or_after_a_control_command_but_interface_option
             stderr
         );
     }
-    let output = Command::new(binary())
-        .args(["--frame-delay", "5", "query_pty_status", "b"])
-        .output()
-        .unwrap();
+    let output =
+        run_to_end(Command::new(binary()).args(["--frame-delay", "5", "query_pty_status", "b"]));
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("frame-delay cannot be used"));
 }
@@ -1559,6 +1597,7 @@ app:
           content: themed
 "#,
     );
+    let starting = starting();
     let pair = native_pty_system()
         .openpty(PtySize {
             rows: HEIGHT,
@@ -1573,6 +1612,7 @@ app:
     command.arg(fixture.socket());
     command.cwd(fixture.tmp.path());
     let mut child = pair.slave.spawn_command(command).unwrap();
+    drop(starting);
     drop(pair.slave);
     let mut writer = pair.master.take_writer().unwrap();
     let mut reader = pair.master.try_clone_reader().unwrap();
@@ -1772,10 +1812,12 @@ fn ctrl_z_suspends_with_the_terminal_restored_and_continuing_redraws() {
             Some(rest) => rest.starts_with('T'),
             // Without /proc (FreeBSD, macOS), ask ps.
             None => {
-                let output = Command::new("ps")
-                    .args(["-o", "stat=", "-p", &app.pid().to_string()])
-                    .output()
-                    .unwrap();
+                let output = run_to_end(Command::new("ps").args([
+                    "-o",
+                    "stat=",
+                    "-p",
+                    &app.pid().to_string(),
+                ]));
                 String::from_utf8_lossy(&output.stdout)
                     .trim()
                     .starts_with('T')
