@@ -135,8 +135,15 @@ npm run dev      # local preview
 npm run build    # the static site in docs/build
 ```
 
+The build writes every page into a folder of its own, `docs/<page>/index.html`, so a page loaded
+directly or linked from elsewhere is that page; a page that fails to build, or a link to a page
+that is not there, fails the build. Each Markdown file is a page at `/docs/<path>` (a folder's
+`index.md` is the folder's page).
+
 `scripts/deploy-docs.sh` builds the site and publishes it to the `gh-pages` branch, which serves
-boxmux.com.
+boxmux.com. Once GitHub Pages has published it, `scripts/check-docs-site.sh` loads every page of
+`docs/src/content` directly from boxmux.com (or the address it is given) and names each that does
+not answer.
 
 ## Releasing
 

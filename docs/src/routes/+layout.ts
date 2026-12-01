@@ -1,8 +1,5 @@
-import { newestRelease } from '$lib/release';
-
-// Every page is built once, with the newest release read from the manifest then.
+// Every page is built once, when the site is built, into a folder of its own holding its
+// index.html (and the data its links load). A page loaded directly, or linked from elsewhere, is
+// that page: the host answers /docs/api by sending the browser on to /docs/api/, where it is.
 export const prerender = true;
-
-export async function load({ fetch }) {
-	return { release: await newestRelease(fetch) };
-}
+export const trailingSlash = 'always';

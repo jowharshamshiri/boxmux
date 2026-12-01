@@ -43,5 +43,6 @@ git worktree add --force "$site" origin/gh-pages
         echo "dry run: committed to the local gh-pages branch; not pushed"
     else
         git push origin gh-pages
+        echo "deploy-docs: published; once GitHub Pages serves it, check it with scripts/check-docs-site.sh"
     fi
 )

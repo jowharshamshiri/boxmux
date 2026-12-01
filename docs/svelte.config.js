@@ -25,8 +25,10 @@ const config = {
 			assets: '' // Assets served from root
 		},
 		prerender: {
-			entries: ['/', '/docs', '/docs/*'],
-			handleHttpError: 'warn'
+			// Every page without parameters, and each doc page the docs route lists. A page that
+			// fails to build fails the build, rather than leaving the site without it.
+			entries: ['*'],
+			handleHttpError: 'fail'
 		}
 	}
 };
