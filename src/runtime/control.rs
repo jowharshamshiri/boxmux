@@ -6,7 +6,7 @@ use crate::model::common::ExecutionMode;
 use crate::model::stream::{RunId, RunOrigin, Stream, StreamKind, StreamStatus};
 use crate::render::box_view::percent_for_offset;
 use crate::runtime::display::Display;
-use crate::socket::protocol::{ContentTarget, ProcessStatus, Reply, SocketFunction};
+use crate::socket::protocol::{ContentTarget, Notification, ProcessStatus, Reply, SocketFunction};
 use crate::{App, MuxBox};
 use std::collections::HashMap;
 use std::time::Instant;
@@ -58,6 +58,12 @@ impl<D: Display> Runtime<D> {
                         .write_input(input.as_bytes())
                 })
                 .map(|_| Reply::ok()),
+            // The socket serves a subscription itself, keeping its connection; it never
+            // reaches here as a command answered once.
+            SocketFunction::Subscribe => Err(
+                "subscribe keeps its connection open and is answered by the socket, not as a command"
+                    .to_string(),
+            ),
             SocketFunction::SendSignal { box_id, signal } => self
                 .visible_run(&box_id)
                 .and_then(|run| self.executor.signal(run, signal))
@@ -430,6 +436,9 @@ impl<D: Display> Runtime<D> {
 
     fn switch_layout(&mut self, layout_id: &str) -> Result<Reply, String> {
         self.ctx.app.set_active_layout(layout_id)?;
+        self.publish(Notification::LayoutShown {
+            layout_id: layout_id.to_string(),
+        });
         self.redraw_whole();
         self.resize_terminals();
         self.activate_layout_runs();

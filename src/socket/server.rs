@@ -90,19 +90,60 @@ fn serve(stream: Stream, events: Sender<Event>) {
             MAX_REQUEST_BYTES
         )),
         Ok(_) => match serde_json::from_str::<SocketFunction>(&line) {
+            Ok(SocketFunction::Subscribe) => {
+                return serve_subscription(reader.get_mut(), &events);
+            }
             Ok(function) => dispatch(function, &events),
             Err(e) => Reply::error(format!("invalid request: {}", e)),
         },
         Err(e) => Reply::error(format!("cannot read the request: {}", e)),
     };
-    let mut text = serde_json::to_string(&reply).expect("replies always serialize");
-    text.push('\n');
-    let stream = reader.get_mut();
-    if let Err(e) = stream
-        .write_all(text.as_bytes())
-        .and_then(|_| stream.flush())
-    {
+    if let Err(e) = send_line(reader.get_mut(), &reply) {
         log::warn!("cannot send a control socket reply: {}", e);
+    }
+}
+
+/// Writes `value` as one line of JSON, and flushes it.
+fn send_line(stream: &mut Stream, value: &impl serde::Serialize) -> std::io::Result<()> {
+    let mut text = serde_json::to_string(value).expect("replies and events always serialize");
+    text.push('\n');
+    stream.write_all(text.as_bytes())?;
+    stream.flush()
+}
+
+/// Subscribes the connection to the instance's events: answers `{"ok": true}` once the runtime
+/// has its queue, then writes each event on a line of its own, until the instance ends (the queue
+/// closes) or the client goes (a write fails), which ends the subscription.
+fn serve_subscription(stream: &mut Stream, events: &Sender<Event>) {
+    let (queue_tx, queue_rx) = crossbeam_channel::bounded(1);
+    let queue = if events.send(Event::Subscribe { events: queue_tx }).is_err() {
+        Err(Reply::error("boxmux is shutting down"))
+    } else {
+        queue_rx
+            .recv_timeout(REPLY_TIMEOUT)
+            .map_err(|_| Reply::error("boxmux did not answer in time"))
+    };
+    let queue = match queue {
+        Ok(queue) => queue,
+        Err(reply) => {
+            if let Err(e) = send_line(stream, &reply) {
+                log::warn!("cannot send a control socket reply: {}", e);
+            }
+            return;
+        }
+    };
+    if let Err(e) = send_line(stream, &Reply::ok()) {
+        log::debug!(
+            "a subscriber went before its subscription was confirmed: {}",
+            e
+        );
+        return;
+    }
+    for event in queue.iter() {
+        if let Err(e) = send_line(stream, &event) {
+            log::debug!("a subscriber went: {}", e);
+            return;
+        }
     }
 }
 

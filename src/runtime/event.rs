@@ -3,8 +3,8 @@
 
 use crate::model::stream::RunId;
 use crate::platform::ProcessSignal;
-use crate::socket::protocol::{Reply, SocketFunction};
-use crossbeam_channel::Sender;
+use crate::socket::protocol::{Notification, Reply, SocketFunction};
+use crossbeam_channel::{Receiver, Sender};
 
 #[derive(Debug)]
 pub enum Event {
@@ -18,6 +18,11 @@ pub enum Event {
     Socket {
         function: SocketFunction,
         reply: Sender<Reply>,
+    },
+    /// A control socket connection subscribed to the events: `events` takes the queue it reads
+    /// them from.
+    Subscribe {
+        events: Sender<Receiver<Notification>>,
     },
     /// Progress of a running script or PTY session.
     Run(RunEvent),

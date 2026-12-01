@@ -3,6 +3,9 @@
 //!
 //! Request: `{"command": "replace_box_content", "box_id": "logs", "content": "..."}`
 //! Reply:   `{"ok": true, "result": ...}` or `{"ok": false, "error": "..."}`
+//!
+//! `{"command": "subscribe"}` is answered `{"ok": true}` and keeps the connection: one event
+//! ([`Notification`]) follows on each line until the instance ends or the client goes.
 
 use crate::MuxBox;
 use serde::{Deserialize, Serialize};
@@ -59,6 +62,50 @@ pub enum SocketFunction {
     SendPtyInput { box_id: String, input: String },
     /// Sends a Unix signal (by number) to the process shown in the box's visible tab.
     SendSignal { box_id: String, signal: i32 },
+    /// Keeps the connection open and streams the instance's events on it, one per line.
+    Subscribe,
+}
+
+/// An event a subscriber reads, one JSON object per line: `{"event": "layout_shown", ...}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum Notification {
+    /// A choice was activated, with Enter, a click or a hot key: `emit` is what it declares.
+    ChoiceSelected {
+        box_id: String,
+        choice_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        emit: Option<String>,
+    },
+    /// A key press fired hot keys or `on_keypress` handlers, by its name as they write it.
+    Key { key: String },
+    /// A layout was shown.
+    LayoutShown { layout_id: String },
+    /// A process a box started ended: the box's script, one of its choices (`choice_id`), its key
+    /// handlers, or a process started for it over the socket.
+    ProcessEnded {
+        box_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        choice_id: Option<String>,
+        #[serde(flatten)]
+        end: ProcessEnd,
+    },
+    /// The subscriber fell behind and missed `count` events, the ones before the next it reads.
+    Missed { count: u64 },
+}
+
+/// How a process ended, in `status` and the field that goes with it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum ProcessEnd {
+    /// It exited with `code`.
+    Exited { code: i32 },
+    /// It was ended by `signal`.
+    Signaled { signal: i32 },
+    /// BoxMux stopped it, as asked.
+    Stopped,
+    /// It could not be started or waited for.
+    Failed { error: String },
 }
 
 fn default_true() -> bool {
@@ -322,6 +369,7 @@ mod tests {
             SocketFunction::AddBox { .. } => "add_box",
             SocketFunction::RemoveBox { .. } => "remove_box",
             SocketFunction::SwitchActiveLayout { .. } => "switch_active_layout",
+            SocketFunction::Subscribe => "subscribe",
             SocketFunction::SpawnPtyProcess { .. } => "spawn_pty_process",
             SocketFunction::KillPtyProcess { .. } => "kill_pty_process",
             SocketFunction::RestartPtyProcess { .. } => "restart_pty_process",
@@ -381,6 +429,7 @@ mod tests {
                 box_id: id(),
                 signal: 2,
             },
+            SocketFunction::Subscribe,
         ]
     }
 
@@ -513,6 +562,116 @@ mod tests {
         for reply in replies {
             let value = serde_json::to_value(&reply).unwrap();
             assert!(schema.is_valid(&value), "{} fails the reply schema", value);
+        }
+    }
+
+    /// One event of every kind, and of every way a process ends.
+    fn event_samples() -> Vec<Notification> {
+        vec![
+            Notification::ChoiceSelected {
+                box_id: "menu".into(),
+                choice_id: "ship".into(),
+                emit: Some("ship-prod".into()),
+            },
+            Notification::ChoiceSelected {
+                box_id: "menu".into(),
+                choice_id: "build".into(),
+                emit: None,
+            },
+            Notification::Key {
+                key: "Ctrl+r".into(),
+            },
+            Notification::LayoutShown {
+                layout_id: "details".into(),
+            },
+            Notification::ProcessEnded {
+                box_id: "job".into(),
+                choice_id: None,
+                end: ProcessEnd::Exited { code: 3 },
+            },
+            Notification::ProcessEnded {
+                box_id: "menu".into(),
+                choice_id: Some("build".into()),
+                end: ProcessEnd::Signaled { signal: 9 },
+            },
+            Notification::ProcessEnded {
+                box_id: "job".into(),
+                choice_id: None,
+                end: ProcessEnd::Stopped,
+            },
+            Notification::ProcessEnded {
+                box_id: "job".into(),
+                choice_id: None,
+                end: ProcessEnd::Failed {
+                    error: "cannot start bash".into(),
+                },
+            },
+            Notification::Missed { count: 12 },
+        ]
+    }
+
+    #[test]
+    fn api_spec_describes_every_event_a_subscriber_reads() {
+        let spec = api_spec();
+        let event_schema = serde_json::json!({
+            "$ref": "#/definitions/event",
+            "definitions": spec["definitions"].clone(),
+        });
+        let schema = jsonschema::validator_for(&event_schema).expect("event schema compiles");
+        let mut kinds = std::collections::BTreeSet::new();
+        for event in event_samples() {
+            let value = serde_json::to_value(&event).unwrap();
+            kinds.insert(value["event"].as_str().unwrap().to_string());
+            let errors: Vec<String> = schema.iter_errors(&value).map(|e| e.to_string()).collect();
+            assert!(
+                errors.is_empty(),
+                "{} fails the event schema: {:?}",
+                value,
+                errors
+            );
+        }
+        let documented: std::collections::BTreeSet<String> = spec["definitions"]["event"]["oneOf"]
+            .as_array()
+            .expect("the event definition is a oneOf")
+            .iter()
+            .map(|alternative| {
+                let pointer = alternative["$ref"]
+                    .as_str()
+                    .unwrap()
+                    .trim_start_matches('#');
+                spec.pointer(pointer).unwrap()["properties"]["event"]["const"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(
+            documented, kinds,
+            "api-spec.json documents exactly the events there are"
+        );
+        for example in spec["definitions"]["event"]["examples"]
+            .as_array()
+            .expect("the events have examples")
+        {
+            let event: Notification = serde_json::from_value(example.clone())
+                .unwrap_or_else(|e| panic!("example {} is not an event: {}", example, e));
+            assert_eq!(&serde_json::to_value(&event).unwrap(), example);
+            assert!(
+                schema.is_valid(example),
+                "example {} fails the event schema",
+                example
+            );
+        }
+        for wrong in [
+            serde_json::json!({"event": "choice_selected", "box_id": "menu"}),
+            serde_json::json!({"event": "process_ended", "box_id": "job", "status": "exited"}),
+            serde_json::json!({"event": "missed", "count": 0}),
+        ] {
+            assert!(
+                !schema.is_valid(&wrong),
+                "{} passes the event schema",
+                wrong
+            );
         }
     }
 }

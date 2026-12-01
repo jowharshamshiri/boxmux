@@ -10,6 +10,7 @@ use crate::render::box_view::{percent_for_offset, BoxHit, BoxView};
 use crate::render::scrollbar::ScrollbarHit;
 use crate::render::tab_bar::TabHit;
 use crate::runtime::display::Display;
+use crate::socket::protocol::Notification;
 use crate::terminal::{MouseButton as TermButton, MouseEventType, MouseModifiers};
 use crate::App;
 use crossterm::event::{
@@ -192,7 +193,8 @@ impl<D: Display> Runtime<D> {
         self.run_key_bindings(&name, focused.as_deref());
     }
 
-    /// Runs the hot keys and `on_keypress` handlers bound to the key `name`.
+    /// Runs the hot keys and `on_keypress` handlers bound to the key `name`, after telling the
+    /// subscribers the key fired them, when it fired any.
     fn run_key_bindings(&mut self, name: &str, focused: Option<&str>) {
         let hot_choices: Vec<String> = self
             .ctx
@@ -203,6 +205,30 @@ impl<D: Display> Runtime<D> {
             .filter(|(configured, _)| key_matches(configured, name))
             .map(|(_, choice)| choice.clone())
             .collect();
+        let app_handlers = matching_handlers(self.ctx.app.on_keypress.as_ref(), name);
+        let layout_handlers = self.ctx.app.get_active_layout().map(|layout| {
+            (
+                layout.id.clone(),
+                matching_handlers(layout.on_keypress.as_ref(), name),
+            )
+        });
+        let box_handlers = focused
+            .and_then(|box_id| self.ctx.app.get_muxbox_by_id(box_id))
+            .filter(|muxbox| muxbox.get_selected_stream_choices().is_none())
+            .map(|muxbox| matching_handlers(muxbox.on_keypress.as_ref(), name))
+            .unwrap_or_default();
+        let fired = !hot_choices.is_empty()
+            || !app_handlers.is_empty()
+            || layout_handlers
+                .as_ref()
+                .is_some_and(|(_, handlers)| !handlers.is_empty())
+            || !box_handlers.is_empty();
+        if fired {
+            self.publish(Notification::Key {
+                key: name.to_string(),
+            });
+        }
+
         for choice_id in hot_choices {
             let owner = self.ctx.app.get_active_layout().and_then(|layout| {
                 layout
@@ -228,31 +254,16 @@ impl<D: Display> Runtime<D> {
                 ),
             }
         }
-
-        let app_handlers = matching_handlers(self.ctx.app.on_keypress.as_ref(), name);
         for script in app_handlers {
             self.start_global_keypress("app", name, script);
         }
-        let layout_handlers = self.ctx.app.get_active_layout().map(|layout| {
-            (
-                layout.id.clone(),
-                matching_handlers(layout.on_keypress.as_ref(), name),
-            )
-        });
         if let Some((layout_id, handlers)) = layout_handlers {
             for script in handlers {
                 self.start_global_keypress(&format!("layout:{}", layout_id), name, script);
             }
         }
         if let Some(box_id) = focused {
-            let handlers = self
-                .ctx
-                .app
-                .get_muxbox_by_id(box_id)
-                .filter(|muxbox| muxbox.get_selected_stream_choices().is_none())
-                .map(|muxbox| matching_handlers(muxbox.on_keypress.as_ref(), name))
-                .unwrap_or_default();
-            for script in handlers {
+            for script in box_handlers {
                 self.start_box_keypress(box_id, name, script);
             }
         }

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://boxmux.com/api-spec.json",
   "title": "BoxMux control socket request",
-  "description": "A request sent to a running boxmux instance over its control socket. A client connects, writes one request as a single line of JSON ending in a newline, reads one reply line (see #/definitions/reply), and the connection closes. Requests larger than 16 MiB are refused. Unknown commands and unknown fields are errors.",
+  "description": "A request sent to a running boxmux instance over its control socket. A client connects, writes one request as a single line of JSON ending in a newline, reads one reply line (see #/definitions/reply), and the connection closes; a subscribe request is answered {\"ok\": true} and keeps the connection, which then carries one event (see #/definitions/event) per line until the instance ends or the client closes it. Requests larger than 16 MiB are refused. Unknown commands and unknown fields are errors.",
   "oneOf": [
     { "$ref": "#/definitions/replace_box_content" },
     { "$ref": "#/definitions/replace_box_script" },
@@ -17,7 +17,8 @@
     { "$ref": "#/definitions/restart_pty_process" },
     { "$ref": "#/definitions/query_pty_status" },
     { "$ref": "#/definitions/send_pty_input" },
-    { "$ref": "#/definitions/send_signal" }
+    { "$ref": "#/definitions/send_signal" },
+    { "$ref": "#/definitions/subscribe" }
   ],
   "examples": [
     { "command": "replace_box_content", "box_id": "status", "content": "Deploy finished" },
@@ -65,7 +66,8 @@
     { "command": "restart_pty_process", "box_id": "shell" },
     { "command": "query_pty_status", "box_id": "shell" },
     { "command": "send_pty_input", "box_id": "shell", "input": "ls -la\r" },
-    { "command": "send_signal", "box_id": "shell", "signal": 2 }
+    { "command": "send_signal", "box_id": "shell", "signal": 2 },
+    { "command": "subscribe" }
   ],
   "definitions": {
     "box_id": {
@@ -264,6 +266,96 @@
         }
       },
       "required": ["command", "box_id", "signal"],
+      "additionalProperties": false
+    },
+    "subscribe": {
+      "type": "object",
+      "description": "Subscribes to the instance's events. The reply is {\"ok\": true} once the subscription is in place, so every event from then on reaches the subscriber; the connection stays open and carries one event per line (#/definitions/event), in the order they happened, until the instance ends or the client closes it. A subscriber that does not read keeps up to 1024 events waiting; the events after those are missed, and the next one it reads is preceded by a missed event saying how many.",
+      "properties": {
+        "command": { "const": "subscribe" }
+      },
+      "required": ["command"],
+      "additionalProperties": false
+    },
+    "event": {
+      "description": "One line a subscriber reads.",
+      "oneOf": [
+        { "$ref": "#/definitions/choice_selected" },
+        { "$ref": "#/definitions/key" },
+        { "$ref": "#/definitions/layout_shown" },
+        { "$ref": "#/definitions/process_ended" },
+        { "$ref": "#/definitions/missed" }
+      ],
+      "examples": [
+        { "event": "choice_selected", "box_id": "menu", "choice_id": "ship", "emit": "ship-prod" },
+        { "event": "key", "key": "Ctrl+r" },
+        { "event": "layout_shown", "layout_id": "details" },
+        { "event": "process_ended", "box_id": "job", "status": "exited", "code": 3 },
+        { "event": "process_ended", "box_id": "menu", "choice_id": "build", "status": "signaled", "signal": 9 },
+        { "event": "missed", "count": 12 }
+      ]
+    },
+    "choice_selected": {
+      "type": "object",
+      "description": "A choice was activated, with Enter, a click or a hot key, whether or not it runs anything.",
+      "properties": {
+        "event": { "const": "choice_selected" },
+        "box_id": { "type": "string", "description": "The box whose menu holds the choice." },
+        "choice_id": { "type": "string" },
+        "emit": { "type": "string", "minLength": 1, "description": "The choice's emit value. Present only when the choice declares one." }
+      },
+      "required": ["event", "box_id", "choice_id"],
+      "additionalProperties": false
+    },
+    "key": {
+      "type": "object",
+      "description": "A key press fired hot keys or on_keypress handlers (of the app, the shown layout or the focused box). Keys that fire nothing are not told.",
+      "properties": {
+        "event": { "const": "key" },
+        "key": { "type": "string", "description": "The key's name as hot_keys and on_keypress write it, such as x, Ctrl+r or F5." }
+      },
+      "required": ["event", "key"],
+      "additionalProperties": false
+    },
+    "layout_shown": {
+      "type": "object",
+      "description": "A layout was shown.",
+      "properties": {
+        "event": { "const": "layout_shown" },
+        "layout_id": { "type": "string" }
+      },
+      "required": ["event", "layout_id"],
+      "additionalProperties": false
+    },
+    "process_ended": {
+      "type": "object",
+      "description": "A process a box started ended: the box's script, one of its choices, one of its key handlers, or a process spawn_pty_process started for it. App- and layout-level key handlers belong to no box and are not told.",
+      "properties": {
+        "event": { "const": "process_ended" },
+        "box_id": { "type": "string", "description": "The box that started it." },
+        "choice_id": { "type": "string", "description": "The choice that started it. Present only for a choice's process." },
+        "status": { "enum": ["exited", "signaled", "stopped", "failed"], "description": "exited with code; ended by signal (Unix); stopped by BoxMux, as asked; or failed, when it could not be started or waited for, with error." },
+        "code": { "type": "integer" },
+        "signal": { "type": "integer" },
+        "error": { "type": "string" }
+      },
+      "required": ["event", "box_id", "status"],
+      "oneOf": [
+        { "properties": { "status": { "const": "exited" } }, "required": ["code"], "not": { "anyOf": [{ "required": ["signal"] }, { "required": ["error"] }] } },
+        { "properties": { "status": { "const": "signaled" } }, "required": ["signal"], "not": { "anyOf": [{ "required": ["code"] }, { "required": ["error"] }] } },
+        { "properties": { "status": { "const": "stopped" } }, "not": { "anyOf": [{ "required": ["code"] }, { "required": ["signal"] }, { "required": ["error"] }] } },
+        { "properties": { "status": { "const": "failed" } }, "required": ["error"], "not": { "anyOf": [{ "required": ["code"] }, { "required": ["signal"] }] } }
+      ],
+      "additionalProperties": false
+    },
+    "missed": {
+      "type": "object",
+      "description": "The subscriber fell behind: it missed count events, the ones just before the next it reads.",
+      "properties": {
+        "event": { "const": "missed" },
+        "count": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["event", "count"],
       "additionalProperties": false
     },
     "reply": {

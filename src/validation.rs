@@ -256,6 +256,12 @@ pub fn validate_semantics(app: &App) -> Result<(), Vec<ValidationError>> {
                     );
                 }
             }
+            if choice.emit.is_some() && choice.script.is_some() {
+                error(
+                    format!("{}.choices[{}].emit", location, i),
+                    "an emit choice only tells the control socket's subscribers it was selected and runs nothing; this one also has a script".into(),
+                );
+            }
             if choice.script.is_none() && choice.redirect_output.is_some() {
                 error(
                     format!("{}.choices[{}]", location, i),
@@ -635,6 +641,34 @@ app:
     }
 
     #[test]
+    fn an_emit_choice_runs_nothing() {
+        let errors = semantic_errors(
+            r#"
+app:
+  layouts:
+    - id: main
+      children:
+        - id: menu
+          position: {x1: "0", y1: "0", x2: "9", y2: "9"}
+          choices:
+            - {id: ship, emit: ship-prod}
+            - {id: both, emit: ship-prod, script: ["true"]}
+            - {id: placed, emit: ship-prod, redirect_output: log}
+        - id: log
+          position: {x1: "10", y1: "0", x2: "19", y2: "9"}
+"#,
+        );
+        let at = "app.layouts[0] ('main').children[0] ('menu').choices";
+        assert_eq!(
+            errors,
+            vec![
+                format!("{at}[1].emit: an emit choice only tells the control socket's subscribers it was selected and runs nothing; this one also has a script"),
+                format!("{at}[2]: redirect_output needs a script whose output it redirects"),
+            ]
+        );
+    }
+
+    #[test]
     fn follow_needs_a_file() {
         let errors = semantic_errors(
             r#"
@@ -743,6 +777,22 @@ app:
         assert_eq!(
             errors[0].location,
             "app.layouts[0] ('main').children[0] ('logs').border_color"
+        );
+    }
+
+    #[test]
+    fn an_empty_emit_is_refused_naming_the_field() {
+        let document: Value = serde_json::json!({
+            "app": {"layouts": [{"id": "main", "children": [
+                {"id": "menu", "position": {"x1": "0", "y1": "0", "x2": "9", "y2": "9"},
+                 "choices": [{"id": "ship", "emit": ""}]}
+            ]}]}
+        });
+        let errors = validate_schema(&document).unwrap_err();
+        assert_eq!(errors.len(), 1, "{:?}", errors);
+        assert_eq!(
+            errors[0].location,
+            "app.layouts[0] ('main').children[0] ('menu').choices[0] ('ship').emit"
         );
     }
 

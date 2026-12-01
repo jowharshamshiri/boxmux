@@ -543,6 +543,144 @@ fn clicking_a_choice_label_runs_exactly_that_choice() {
     fixture.assert_no_marker_after("test", Duration::from_millis(300));
 }
 
+/// `boxmux subscribe` reading `fixture`'s instance: each line it prints, as it prints it.
+struct Subscriber {
+    child: std::process::Child,
+    lines: Receiver<String>,
+}
+
+impl Subscriber {
+    /// Starts `boxmux subscribe` and returns once it says it is subscribed, so every event from
+    /// then on reaches it.
+    fn start(fixture: &Fixture) -> Subscriber {
+        let mut child = {
+            let _starting = starting();
+            Command::new(binary())
+                .arg("--socket")
+                .arg(fixture.socket())
+                .arg("subscribe")
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("boxmux subscribe starts")
+        };
+        let lines = |stream: Box<dyn Read + Send>| {
+            let (tx, rx) = mpsc::channel();
+            thread::spawn(move || {
+                use std::io::BufRead;
+                for line in std::io::BufReader::new(stream).lines() {
+                    let Ok(line) = line else { break };
+                    if tx.send(line).is_err() {
+                        break;
+                    }
+                }
+            });
+            rx
+        };
+        let said = lines(Box::new(child.stderr.take().unwrap()));
+        let first = said
+            .recv_timeout(TIMEOUT)
+            .expect("boxmux subscribe says it is subscribed");
+        assert!(
+            first.contains("subscribed"),
+            "boxmux subscribe said {:?}",
+            first
+        );
+        let lines = lines(Box::new(child.stdout.take().unwrap()));
+        Subscriber { child, lines }
+    }
+
+    /// The next event it printed.
+    fn next(&self) -> serde_json::Value {
+        let line = self
+            .lines
+            .recv_timeout(TIMEOUT)
+            .expect("boxmux subscribe prints the next event");
+        serde_json::from_str(&line).unwrap_or_else(|e| panic!("{:?} is not an event: {}", line, e))
+    }
+
+    /// Waits for it to end, after its instance has: whether it ended with success, and anything
+    /// it printed that it had not read.
+    fn wait_for_exit(mut self) -> (bool, Vec<String>) {
+        let start = Instant::now();
+        loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return (status.success(), self.lines.try_iter().collect());
+            }
+            assert!(
+                start.elapsed() < TIMEOUT,
+                "boxmux subscribe did not end with its instance"
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+impl Drop for Subscriber {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+const EVENTS: &str = r#"
+app:
+  on_keypress:
+    x: [OK]
+  layouts:
+    - id: main
+      root: true
+      children:
+        - id: menu
+          title: Commands
+          position: {x1: "2", y1: "2", x2: "42", y2: "8"}
+          choices:
+            - {id: ship, content: Ship it, emit: ship-prod}
+    - id: details
+      children:
+        - id: job
+          title: Job
+          position: {x1: "2", y1: "2", x2: "60", y2: "12"}
+          execution_mode: Pty
+          script: ["exit 3"]
+"#;
+
+#[test]
+fn a_subscriber_sees_each_event_in_order_and_ends_with_its_instance() {
+    let fixture = Fixture::new();
+    let ok = if cfg!(windows) { "$null" } else { "true" };
+    let config = fixture.write_config(&EVENTS.replace("OK", &format!("{:?}", ok)));
+    let mut app = LiveBoxMux::spawn(&fixture, &config);
+    app.wait_for_text("Ship it");
+    let subscriber = Subscriber::start(&fixture);
+
+    app.send("x");
+    assert_eq!(
+        subscriber.next(),
+        serde_json::json!({"event": "key", "key": "x"})
+    );
+    app.click_text("Ship it");
+    assert_eq!(
+        subscriber.next(),
+        serde_json::json!({"event": "choice_selected", "box_id": "menu", "choice_id": "ship", "emit": "ship-prod"})
+    );
+    let reply = fixture.control(&["switch_active_layout", "details"]);
+    assert!(reply.status.success(), "{:?}", reply);
+    assert_eq!(
+        subscriber.next(),
+        serde_json::json!({"event": "layout_shown", "layout_id": "details"})
+    );
+    assert_eq!(
+        subscriber.next(),
+        serde_json::json!({"event": "process_ended", "box_id": "job", "status": "exited", "code": 3})
+    );
+
+    app.send("q");
+    assert!(app.wait_for_exit(), "boxmux quit with success");
+    assert_eq!(subscriber.wait_for_exit(), (true, Vec::new()));
+}
+
 #[test]
 fn clicking_beside_a_choice_label_runs_nothing() {
     let fixture = Fixture::new();

@@ -15,6 +15,9 @@ pub struct Choice {
     /// cancelling.
     #[serde(default)]
     pub confirm: Option<Confirm>,
+    /// Activating the choice tells the control socket's subscribers this value with the choice,
+    /// and runs nothing.
+    pub emit: Option<String>,
     /// Whether the script's output opens a tab, or is discarded.
     #[serde(default)]
     pub output: ChoiceOutput,

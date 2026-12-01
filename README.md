@@ -140,6 +140,7 @@ Commands:
   query_pty_status      Report on the process in a box's visible tab
   send_pty_input        Type input into the terminal in a box's visible tab
   send_signal           Send a signal to the process in a box's visible tab
+  subscribe             Print the running instance's events as they happen, one JSON object per line, until it ends
   upgrade               Install the newest release of the channel this boxmux was published on, in place of this one
   help                  Print this message or the help of the given subcommand(s)
 
@@ -198,6 +199,11 @@ boxmux switch_active_layout main
 Scripts started by BoxMux get `BOXMUX_SOCKET` and `BOXMUX_BOX` (the id of the box they run for)
 in their environment, so they can control the instance they run in. The protocol is one JSON
 line per request; see the [API reference](https://boxmux.com/docs/api).
+
+A program can also follow what happens in the interface: `boxmux subscribe` (the socket's
+`subscribe` command) prints an event on a line of its own for each choice selected, key binding
+fired, layout shown and process ended, as it happens. A choice that declares `emit: <value>`, and
+nothing to run, is a button whose press only reaches the subscribers.
 
 ## Features
 

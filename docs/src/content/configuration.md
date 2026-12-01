@@ -321,6 +321,7 @@ Choices make a menu inside a box.
 | `script` | `string` or `array[string]` | No | - | Script run when the choice is activated. |
 | `confirm` | `object` | No | - | Ask before the script runs: see [Confirmation](#confirmation). Requires a `script`. |
 | `execution_mode` | `string` | No | `Immediate` | `Immediate`, `Thread` or `Pty`. |
+| `emit` | `string` | No | - | Activating the choice tells the control socket's subscribers this value with the choice, and runs nothing: see [subscribe](/docs/api#subscribe). A choice with `emit` has no `script`. |
 | `output` | `string` | No | `tab` | `tab`: the output opens a tab, as below. `none`: the output is discarded and no tab opens; a failure is told in a notice. Requires a `script`. |
 | `redirect_output` | `string` | No | - | Box id that shows the output. Requires a `script`. |
 | `append_output` | `boolean` | No | `false` | Add new output after the old output instead of replacing it. |

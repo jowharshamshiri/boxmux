@@ -234,6 +234,11 @@
           "$ref": "#/definitions/execution_mode",
           "description": "Execution mode for choice script"
         },
+        "emit": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Activating the choice tells the control socket's subscribers this value, in its choice_selected event, and runs nothing: a choice with emit has no script"
+        },
         "output": {
           "type": "string",
           "enum": [

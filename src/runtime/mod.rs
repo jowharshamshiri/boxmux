@@ -13,6 +13,7 @@ mod control;
 mod files;
 mod input;
 mod runs;
+mod subscribers;
 #[cfg(test)]
 mod tests;
 
@@ -26,6 +27,8 @@ use crate::runtime::event::Event;
 use crate::runtime::executor::{Executor, RunSpec};
 use crate::runtime::files::FileBoxes;
 use crate::runtime::runs::PendingTab;
+use crate::runtime::subscribers::Subscribers;
+use crate::socket::protocol::Notification;
 use crate::AppContext;
 use crossbeam_channel::{Receiver, Sender};
 use std::collections::HashMap;
@@ -106,6 +109,8 @@ pub struct Runtime<D: Display> {
     /// Text runs that have printed nothing yet and so have no tab: the tab each opens when its
     /// first output arrives.
     untabbed: HashMap<RunId, PendingTab>,
+    /// The programs that subscribed to the events over the control socket.
+    subscribers: Subscribers,
     pointer: Option<(u16, u16)>,
     button_down: bool,
     drag: Option<Drag>,
@@ -165,6 +170,7 @@ impl<D: Display> Runtime<D> {
             restart_after_stop: HashMap::new(),
             last_spec: HashMap::new(),
             untabbed: HashMap::new(),
+            subscribers: Subscribers::default(),
             pointer: None,
             button_down: false,
             drag: None,
@@ -301,6 +307,11 @@ impl<D: Display> Runtime<D> {
                 let _ = reply.send(answer);
                 self.close_stale_confirmation();
             }
+            Event::Subscribe { events } => {
+                // The connection may have ended while it waited; its queue is dropped with the
+                // next event.
+                let _ = events.send(self.subscribers.subscribe(subscribers::QUEUE));
+            }
             Event::Run(run_event) => self.handle_run_event(run_event),
             Event::Files(change) => self.files.note(change),
         }
@@ -318,6 +329,11 @@ impl<D: Display> Runtime<D> {
             return;
         }
         self.redraw_whole();
+    }
+
+    /// Tells every subscriber `event`.
+    pub(super) fn publish(&mut self, event: Notification) {
+        self.subscribers.publish(event);
     }
 
     pub fn notify(&mut self, text: impl Into<String>, is_error: bool) {

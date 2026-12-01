@@ -67,6 +67,9 @@ Each connection carries exactly one command:
 2. boxmux writes one JSON object on a single line, ending with a newline.
 3. The connection is closed.
 
+[`subscribe`](#subscribe) is the one exception: its connection stays open after the reply and
+carries the instance's events, one per line.
+
 A request has a `command` field naming the command, plus that command's fields:
 
 ```json
@@ -135,7 +138,8 @@ interface (`<config>`, `-d`/`--frame-delay`, `--log-file`, `--log-level`, `--loc
 | The command failed, or no instance answers | nothing | `boxmux: <error>` | 1 |
 | Invalid arguments | nothing | a usage error | 2 |
 
-`boxmux <command> --help` describes each command's arguments.
+`boxmux <command> --help` describes each command's arguments. `boxmux subscribe` prints
+events until the instance ends: see [subscribe](#subscribe).
 
 ```bash
 $ boxmux remove_box nope
@@ -522,6 +526,61 @@ A process ended by a signal sent this way is reported as `failed: ended by ...`,
 Errors: `nothing is running in the visible tab of box '<id>'`,
 `cannot send signal <n>: <reason>`. On Windows every signal fails with
 `cannot send signal <n>: signal <n> cannot be sent on Windows; use kill_pty_process`.
+
+### subscribe
+
+Keeps the connection open and streams the instance's events on it, so a program learns of a
+button pressed, a key bound, a layout shown or a process ended as it happens, without a script
+of each choice writing to a pipe it waits on. The request has no fields:
+
+```json
+{"command":"subscribe"}
+```
+
+The reply is `{"ok":true}` once the subscription is in place: every event from then on reaches
+the subscriber. Then each event follows on a line of its own, in the order they happened, until
+the instance ends, which closes the connection, or the client closes it. Any number of programs
+can subscribe at once; each gets every event.
+
+| `event` | Fields | When |
+|---------|--------|------|
+| `choice_selected` | `box_id`, `choice_id`, `emit` (when the choice declares one) | A choice was activated, with Enter, a click or a hot key, whether or not it runs anything |
+| `key` | `key` | A key press fired hot keys or `on_keypress` handlers (of the app, the shown layout or the focused box); `key` is its name as they write it. Keys that fire nothing are not told |
+| `layout_shown` | `layout_id` | A layout was shown |
+| `process_ended` | `box_id`, `choice_id` (for a choice's process), `status`, and `code`, `signal` or `error` | A process a box started ended: its script, a choice, a key handler, or a `spawn_pty_process`. `status` is `exited` (with `code`), `signaled` (with `signal`, Unix), `stopped` (BoxMux stopped it, as asked) or `failed` (with `error`: it could not be started or waited for). App- and layout-level key handlers belong to no box and are not told |
+| `missed` | `count` | The subscriber fell behind: see below |
+
+A subscriber that does not read keeps up to 1024 events waiting for it. The events after those
+are not kept for it; the next line it reads is a `missed` event saying how many it missed, and
+the events go on from there. No event is dropped without being counted.
+
+A choice that only tells a program it was pressed declares [`emit`](/docs/configuration#choice-properties)
+and nothing to run:
+
+```yaml
+choices:
+  - id: ship
+    content: Ship release 2.4
+    emit: ship-2.4
+```
+
+```bash
+$ boxmux subscribe
+boxmux: subscribed to the instance at /run/user/1000/boxmux.sock
+{"event":"choice_selected","box_id":"menu","choice_id":"ship","emit":"ship-2.4"}
+{"event":"layout_shown","layout_id":"details"}
+{"event":"process_ended","box_id":"job","status":"exited","code":0}
+```
+
+`boxmux subscribe` says on stderr when it is subscribed, and prints each event on stdout as it
+arrives, so its stdout is the events alone. It exits with 0 when the instance ends. A program can
+also read the socket itself:
+
+```bash
+echo '{"command":"subscribe"}' | socat - UNIX-CONNECT:"$BOXMUX_SOCKET" | tail -n +2 | while read -r event; do
+  echo "boxmux said: $event"
+done
+```
 
 ## Box objects
 

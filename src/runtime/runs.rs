@@ -8,6 +8,7 @@ use crate::model::choice::{Choice, ChoiceOutput};
 use crate::model::common::ExecutionMode;
 use crate::model::stream::{RunId, RunOrigin, Stream, StreamStatus};
 use crate::runtime::display::Display;
+use crate::socket::protocol::{Notification, ProcessEnd};
 
 impl<D: Display> Runtime<D> {
     /// Starts a run whose output goes to the stream for `spec.origin` in `spec.target_box`.
@@ -117,9 +118,10 @@ impl<D: Display> Runtime<D> {
         )
     }
 
-    /// Activates a choice of `box_id`: selects it and runs its script, if it has one, or first
-    /// asks its confirmation, when it declares one. A choice whose previous run is still active
-    /// is not started again, nor asked about; a PTY choice brings its session into view instead.
+    /// Activates a choice of `box_id`: selects it, tells the subscribers, and runs its script, if
+    /// it has one, or first asks its confirmation, when it declares one. A choice whose previous
+    /// run is still active is not started again, nor asked about; a PTY choice brings its session
+    /// into view instead.
     pub(super) fn activate_choice(&mut self, box_id: &str, choice_id: &str) {
         let Some(muxbox) = self.ctx.app.get_muxbox_by_id_mut(box_id) else {
             return;
@@ -136,6 +138,11 @@ impl<D: Display> Runtime<D> {
         let Some(choice) = muxbox.choice_mut(choice_id).map(|c| c.clone()) else {
             return;
         };
+        self.publish(Notification::ChoiceSelected {
+            box_id: box_id.to_string(),
+            choice_id: choice_id.to_string(),
+            emit: choice.emit.clone(),
+        });
         if choice.script.is_none() {
             return;
         }
@@ -380,6 +387,28 @@ impl<D: Display> Runtime<D> {
             }
         };
         self.set_choice_waiting(&active.origin, false);
+        if let Some(box_id) = active.origin.source_box() {
+            let choice_id = match &active.origin {
+                RunOrigin::Choice { choice_id, .. } => Some(choice_id.clone()),
+                _ => None,
+            };
+            let end = if active.stop_requested {
+                ProcessEnd::Stopped
+            } else {
+                match &outcome {
+                    RunOutcome::Exited(code) => ProcessEnd::Exited { code: *code },
+                    RunOutcome::Signaled(signal) => ProcessEnd::Signaled { signal: *signal },
+                    RunOutcome::Failed(reason) => ProcessEnd::Failed {
+                        error: reason.clone(),
+                    },
+                }
+            };
+            self.publish(Notification::ProcessEnded {
+                box_id: box_id.to_string(),
+                choice_id,
+                end,
+            });
+        }
         if active.target_box.is_empty() {
             // The output was discarded: only a failure is told.
             if status.is_error() {

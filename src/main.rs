@@ -206,6 +206,10 @@ fn cli() -> Command {
                         .value_parser(value_parser!(i32).range(1..)),
                 ),
         )
+        .subcommand(Command::new(SUBSCRIBE).about(
+            "Print the running instance's events as they happen, one JSON object per line, \
+             until it ends",
+        ))
         .subcommand(Command::new(UPGRADE).about(
             "Install the newest release of the channel this boxmux was published on, \
              in place of this one",
@@ -215,6 +219,9 @@ fn cli() -> Command {
 /// The one command that is not a control command: it upgrades this boxmux, and reaches no
 /// running instance.
 const UPGRADE: &str = "upgrade";
+
+/// The control command that keeps its connection: it prints the instance's events.
+const SUBSCRIBE: &str = "subscribe";
 
 /// The options that only apply when showing an interface, not to control commands.
 const INTERFACE_OPTIONS: [&str; 8] = [
@@ -270,6 +277,7 @@ fn main() -> ExitCode {
     let socket = platform::socket_name(matches.get_one::<String>("socket").map(String::as_str));
     let result = match matches.subcommand() {
         Some((UPGRADE, _)) => boxmux_lib::upgrade::upgrade().map(|outcome| println!("{}", outcome)),
+        Some((SUBSCRIBE, _)) => subscribe(&socket),
         Some((name, args)) => control(&socket, name, args),
         None => run(&matches, &socket),
     };
@@ -297,6 +305,22 @@ fn lines(args: &ArgMatches, name: &str) -> Vec<String> {
 
 fn parse_box(json: &str) -> Result<BoxDefinition, String> {
     json.parse().map_err(|e| format!("invalid box: {}", e))
+}
+
+/// Prints the events of the instance listening on `socket`, one line each, as they come, until
+/// it ends. It says on stderr once it is subscribed, so the lines on stdout are the events alone.
+fn subscribe(socket: &str) -> Result<(), String> {
+    use std::io::Write;
+    let events = client::subscribe(socket)?;
+    eprintln!("boxmux: subscribed to the instance at {}", socket);
+    let mut out = std::io::stdout().lock();
+    for event in events {
+        let event = event?;
+        writeln!(out, "{}", event)
+            .and_then(|_| out.flush())
+            .map_err(|e| format!("cannot print an event: {}", e))?;
+    }
+    Ok(())
 }
 
 /// Sends a control command to a running instance and prints its reply.
