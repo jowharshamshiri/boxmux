@@ -1,16 +1,16 @@
 # BoxMux
 
-CONTRIBUTING.md is the guide to the code layout, the build, the tests, mg-test and releasing.
+CONTRIBUTING.md is the guide to the code layout, the build, the tests and releasing.
 Read it before changing code. This file adds what an agent working on the repository needs on
 top of it.
 
 ## Testing
 
-- `cargo test` runs everything on one machine. Other operating systems are covered by the
-  mg-test plans in `mg-test.yaml` and `mg-test/` (hosts, freebsd), as
-  CONTRIBUTING.md describes.
-- The repository has no GitHub Actions workflows and gets none: cross-platform runs go through
-  mg-test.
+- `cargo test` runs everything on one machine. Linux, FreeBSD and Windows are covered by test
+  runs on virtual machines that are kept outside this repository, as CONTRIBUTING.md describes.
+- The repository has no GitHub Actions workflows and gets none.
+- The repository names no internal tool, machine or private project: not in files, paths or
+  commit messages.
 - There are no macOS machines; macOS runs the Unix code path untested.
 
 ## Versions

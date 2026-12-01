@@ -1,7 +1,7 @@
 # Rust build output
 /target/
 
-# mg-test task outputs, and release archives boxmux-dist writes there
+# Release archives boxmux-dist writes there
 /out/
 
 # Docs site (SvelteKit) build output and dependencies

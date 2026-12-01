@@ -2266,10 +2266,10 @@ app:
               content: "⟳ Refresh"
               script: ["echo refresh"]
             - id: plan
-              content: "? capdag plan: 4 design questions before building the save-as caps (answer tomorrow)"
+              content: "? parser plan: 4 design questions before building the save-as caps (answer tomorrow)"
               script: ["echo plan"]
             - id: fix
-              content: "▸ Before the process-fix lands: bring pve2 to today's sdx 1.863 / sdx-mf 0.91.601 (pve is done)"
+              content: "▸ Before the process-fix lands: bring lab2 to today's cli 1.863 / cli-xy 0.91.601 (lab is done)"
               script: ["echo fix"]
             - id: rerun
               content: "● Mac: rerun the fixed monitor proof of the process-stop fix (asks for sudo once) — running: its terminal"

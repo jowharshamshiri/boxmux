@@ -31,7 +31,7 @@ The [Features](/docs/features) page has the full list. In short:
   written back to the YAML file.
 - Light and dark themes chosen from the terminal background or forced with a flag.
 - Linux, FreeBSD, macOS (untested) and Windows; tests run with `cargo test` and on virtual
-  machines with mg-test.
+  machines.
 
 ## Ideas not built yet
 

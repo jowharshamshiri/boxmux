@@ -51,7 +51,6 @@ api-spec.json             the control protocol schema (kept in sync by a test)
 layouts/, examples/       configurations shipped as demos; every one must load
 examples/plugins/gauge    an example plugin
 tests/live_ux.rs          end-to-end tests of the real binary in a pseudo-terminal
-mg-test.yaml, mg-test/    cross-platform test plans and runners
 scripts/                  documentation deployment
 docs/                     the documentation site (SvelteKit)
 ```
@@ -108,46 +107,22 @@ cargo test render::             # one module
   seconds to start one process. A program a test needs running sleeps ten minutes, longer than
   the bound, so only being stopped ends it while the test looks.
 
-### Cross-platform runs with mg-test
+### Cross-platform runs
 
-BoxMux is tested on several operating systems with mg-test, which creates virtual machines,
-copies the tracked files of the working tree into them and runs the plans in `mg-test/`:
+Besides `cargo test` on a developer's machine, the whole suite runs on virtual machines of the
+other supported operating systems. The machines and the scripts that drive them are kept outside
+this repository:
 
-| Plan | Machines | What runs |
-|------|----------|-----------|
-| `hosts` | Ubuntu x86-64, Windows 11 x86-64 | formatting (Linux), clippy, all tests |
-| `freebsd` | FreeBSD x86-64 | formatting, clippy, all tests |
+| Machines | What runs |
+|----------|-----------|
+| Ubuntu x86-64 | formatting, clippy, all tests |
+| Windows 11 x86-64 | clippy, all tests |
+| FreeBSD x86-64 | formatting, clippy, all tests |
 
-There is no Linux arm64 plan: the only arm64 guest is emulated on x86-64, and too slow to run
-the suite.
-
-```bash
-mg-test validate mg-test.yaml
-mg-test run mg-test.yaml --plan hosts            # waits and reports
-mg-test run mg-test.yaml --plan freebsd --detach # returns a run id
-mg-test results RUN_ID
-mg-test logs RUN_ID --task test-windows-x86-64
-mg-test destroy RUN_ID                         # give the machines back
-```
-
-The runners are `mg-test/test.sh` (POSIX sh) and `mg-test/test.ps1` (PowerShell); each writes
-one result per test to `out/results.jsonl`, and stops at the first check that fails (formatting,
-then clippy), reporting it as a failed item.
-
-The guests build with [QuickRust](https://github.com/machinefabric/quickrust), and nothing else
-of Rust is installed on them: QuickRust installs and updates the stable toolchain itself and
-chooses where builds go. Its home is each target's `rust` cache, so the toolchain, the crates and
-the build output carry over from one run to the next; Windows keeps Git in its `tools` cache. On
-Linux and Windows the runner installs the release channel's latest QuickRust from its release
-manifest, checking the archive's SHA-256 and size, and has it update itself on later runs.
-Every runner brings the toolchain up to date and collects QuickRust's cache before it builds
-(not on FreeBSD, where QuickRust cannot collect it), and QuickRust starts nothing in the
-background, so nothing of it is still running, writing into the cache or holding a log open,
-when the run ends.
-QuickRust publishes no FreeBSD build, so on FreeBSD the runner builds it once from its source, at
-the commit `QUICKRUST_COMMIT` in `mg-test/test.sh` names, with FreeBSD's own Rust package, which
-it removes again once QuickRust is set up. macOS is covered by the Unix code path but there are
-no macOS machines to test on.
+Each run stops at the first check that fails (formatting, then clippy) and reports every test's
+outcome. There is no Linux arm64 run: the only arm64 machine is emulated on x86-64, and too slow
+to run the suite. macOS is covered by the Unix code path but there are no macOS machines to test
+on.
 
 ## Documentation
 

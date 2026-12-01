@@ -285,20 +285,8 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-Cross-platform runs use [mg-test](mg-test.yaml), which starts virtual machines, copies the
-tracked files into them and runs the plans in `mg-test/`:
-
-| Plan | Machines | What runs |
-|------|----------|-----------|
-| `hosts` | Ubuntu x86-64, Windows 11 x86-64 | formatting (Linux only), clippy and all tests |
-| `freebsd` | FreeBSD x86-64 | formatting, clippy and all tests |
-
-```bash
-mg-test run mg-test.yaml --plan hosts
-```
-
-The runners are `mg-test/test.sh` (Linux and FreeBSD) and `mg-test/test.ps1` (Windows). See
-[CONTRIBUTING.md](CONTRIBUTING.md) for the project layout and conventions. Each release's notes
+The same checks run on Ubuntu x86-64, Windows 11 x86-64 and FreeBSD x86-64 virtual machines
+(formatting on Linux and FreeBSD only). See [CONTRIBUTING.md](CONTRIBUTING.md) for the project layout and conventions. Each release's notes
 are published with it on bahramj.com.
 
 ## License

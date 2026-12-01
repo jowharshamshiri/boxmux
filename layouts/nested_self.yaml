@@ -41,7 +41,7 @@ app:
               content: "Start PTY Process"
               execution_mode: Pty
               script:
-                - "boxmux /Users/bahram/ws/prj/boxmux/layouts/multi_stream_tabs_demo.yaml"
+                - "boxmux layouts/multi_stream_tabs_demo.yaml"
               redirect_output: "multi_stream_box"
 
         # Control panel box
