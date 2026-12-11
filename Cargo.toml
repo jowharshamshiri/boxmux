@@ -1,6 +1,6 @@
 [package]
 name = "boxmux"
-version = "0.314.1244"
+version = "0.315.1264"
 edition = "2021"
 authors = ["Bahram Shamshiri <jowharshamshiri@gmail.com>"]
 description = "YAML-driven terminal UI framework for rich, interactive CLI applications and dashboards with PTY support"

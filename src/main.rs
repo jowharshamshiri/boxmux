@@ -235,7 +235,40 @@ const INTERFACE_OPTIONS: [&str; 8] = [
     "light",
 ];
 
+/// The argument boxmux answers with what it is, as one line of JSON, when it is the one argument
+/// it is run with: asked before anything else, as `--version` is.
+const BUILD_INFO: &str = "--build-info";
+
+/// What this boxmux is, read-only: the program, its version, the commit it was built from (none
+/// for a tree with changes nobody committed, or none known) and the release line it follows
+/// (none for a build from source). The same answer, in the same shape, as the other programs
+/// published in its release registry give.
+fn build_info() -> serde_json::Value {
+    let commit = env!("BOXMUX_COMMIT");
+    let named = commit.len() == 40
+        && commit
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    serde_json::json!({
+        "program": "boxmux",
+        "version": env!("CARGO_PKG_VERSION"),
+        "commit": named.then_some(commit),
+        "release": boxmux_lib::upgrade::release::baked().map(|line| serde_json::json!({
+            "channel": line.channel,
+            "registry": line.registry,
+            "environment": line.environment,
+        })),
+    })
+}
+
 fn main() -> ExitCode {
+    let mut arguments = std::env::args_os().skip(1);
+    if let (Some(first), None) = (arguments.next(), arguments.next()) {
+        if first == BUILD_INFO {
+            println!("{}", build_info());
+            return ExitCode::SUCCESS;
+        }
+    }
     let matches = cli().get_matches();
     if let Some((name, args)) = matches.subcommand() {
         let on_command_line = |given: Option<clap::parser::ValueSource>| {

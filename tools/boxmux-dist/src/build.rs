@@ -1,7 +1,7 @@
 //! Building the program, and checking what was built before it is archived.
 
 use crate::platform::Platform;
-use crate::Result;
+use crate::{commit, Result};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -134,7 +134,33 @@ fn link_flags(platform: &Platform, sysroot: &Path) -> Result<Vec<String>> {
 }
 
 /// Builds the program for `platform`, on this machine.
-pub fn build(repo: &Path, platform: &Platform) -> Result<Built> {
+/// The commit a release is built from: the checkout's own HEAD when it holds nothing else, or,
+/// for a tree with no git metadata of its own (a release guest's), the commit its build is given
+/// (`given`, [`commit::SOURCE_COMMIT`]); a given commit the checkout is not is refused. A
+/// release says it was built from that commit, in `--version` and `--build-info`.
+pub fn source_commit(repo: &Path, given: Option<String>) -> Result<String> {
+    let stamp = commit::of(repo, given.as_deref())?.stamp;
+    if let Some(named) = commit::named(&stamp) {
+        return Ok(named.to_string());
+    }
+    Err(if stamp == commit::UNKNOWN {
+        format!(
+            "{} has no git metadata of its own, and {} names no commit: a release says the commit it \
+             is built from",
+            repo.display(),
+            commit::SOURCE_COMMIT
+        )
+    } else {
+        format!(
+            "{} is {}: it holds changes no commit has, and a release is built from exactly a commit",
+            repo.display(),
+            stamp
+        )
+    })
+}
+
+/// Builds the program for `platform` in its release profile, given `commit`, which it names.
+pub fn build(repo: &Path, platform: &Platform, commit: &str) -> Result<Built> {
     let meta = metadata(repo, true)?;
     let target_dir = PathBuf::from(
         meta["target_directory"]
@@ -164,6 +190,7 @@ pub fn build(repo: &Path, platform: &Platform) -> Result<Built> {
     let mut cmd = Command::new("cargo");
     cmd.current_dir(repo)
         .env("CARGO_ENCODED_RUSTFLAGS", rustflags.join("\u{1f}"))
+        .env(commit::SOURCE_COMMIT, commit)
         .args([
             "build",
             "--locked",
@@ -230,10 +257,22 @@ fn executable(line: &str) -> Result<Option<PathBuf>> {
     Ok(Some(PathBuf::from(path)))
 }
 
+/// What a release of `version` built from `commit` on the release line `line` (as the build
+/// bakes it: registry, channel, environment, roots, charter roots) answers to `--build-info`.
+pub fn expected_build_info(version: &str, commit: &str, line: &str) -> serde_json::Value {
+    let parts: Vec<&str> = line.split(' ').collect();
+    serde_json::json!({
+        "program": PROGRAM,
+        "version": version,
+        "commit": commit,
+        "release": {"channel": parts[1], "registry": parts[0], "environment": parts[2]},
+    })
+}
+
 /// Holds the program to what a release is: it carries none of the build machine's paths,
-/// carries the release line it was given, and says it is this version when run on a machine
-/// that knows nothing of BoxMux.
-pub fn check(built: &Built, version: &str, line: &str) -> Result<()> {
+/// carries the release line it was given, says it is this version built from `commit` when run
+/// on a machine that knows nothing of BoxMux, and says so in `--build-info`.
+pub fn check(built: &Built, version: &str, line: &str, commit: &str) -> Result<()> {
     let path = &built.program;
     let bytes =
         std::fs::read(path).map_err(|e| format!("cannot read {}: {}", path.display(), e))?;
@@ -251,15 +290,32 @@ pub fn check(built: &Built, version: &str, line: &str) -> Result<()> {
             line
         ));
     }
-    let says = says_version(path)?;
-    let expected = format!("{} {} ", PROGRAM, version);
-    if !says.starts_with(&expected) {
+    let said = says(path, "--version")?;
+    let expected = format!("{} {} commit {}", PROGRAM, version, commit);
+    if said != expected {
         return Err(format!(
-            "{} says {:?}, and the release is {} {}",
+            "{} says {:?}, and the release is {}",
             path.display(),
-            says,
-            PROGRAM,
-            version
+            said,
+            expected
+        ));
+    }
+    let answered = says(path, "--build-info")?;
+    let info: serde_json::Value = serde_json::from_str(&answered).map_err(|e| {
+        format!(
+            "{} --build-info printed {:?}, not JSON: {}",
+            path.display(),
+            answered,
+            e
+        )
+    })?;
+    let expected = expected_build_info(version, commit, line);
+    if info != expected {
+        return Err(format!(
+            "{} --build-info says {}, and the release is {}",
+            path.display(),
+            info,
+            expected
         ));
     }
     Ok(())
@@ -273,11 +329,11 @@ fn carried<'a>(bytes: &[u8], paths: &'a [PathBuf]) -> Option<&'a PathBuf> {
     })
 }
 
-/// The first line `<program> --version` prints, run with nothing of this machine's
+/// The first line `<program> <argument>` prints, run with nothing of this machine's
 /// environment but its system's path.
-fn says_version(program: &Path) -> Result<String> {
+fn says(program: &Path, argument: &str) -> Result<String> {
     let mut cmd = Command::new(program);
-    cmd.arg("--version").env_clear();
+    cmd.arg(argument).env_clear();
     for kept in ["PATH", "SystemRoot"] {
         if let Some(value) = std::env::var_os(kept) {
             cmd.env(kept, value);
@@ -391,44 +447,162 @@ mod tests {
         assert_eq!(version(&repo).unwrap(), written.trim());
     }
 
-    /// A program is held to the release line it was given and the version it says.
+    const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    /// A stand-in program that carries `line` in its bytes, as a released boxmux does, and says
+    /// `version` for --version and `info` for --build-info.
     #[cfg(unix)]
-    #[test]
-    fn a_program_is_held_to_its_line_and_its_version() {
+    fn program(dir: &Path, line: &str, version: &str, info: &str) -> Built {
         use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let program = dir.path().join("boxmux");
-        let line = "https://r.example release prod a,b,c d,e,f";
-        // Carries its release line as a released boxmux does, in its bytes.
+        let program = dir.join("boxmux");
         std::fs::write(
             &program,
             format!(
-                "#!/bin/sh\n# {}\nprintf 'boxmux 1.2.3 commit unknown (built without git metadata)\\n'\n",
-                line
+                "#!/bin/sh\n# {}\n[ \"$1\" = --build-info ] && {{ printf '%s\\n' '{}'; exit 0; }}\nprintf '%s\\n' '{}'\n",
+                line, info, version
             ),
         )
         .unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let built = Built {
-            program: program.clone(),
+        Built {
+            program,
             machine_paths: vec![],
-        };
-        assert!(check(&built, "1.2.3", line).is_ok());
+        }
+    }
+
+    /// What a release of 1.2.3 from COMMIT on `line` answers to --build-info.
+    fn info(line: &str) -> String {
+        expected_build_info("1.2.3", COMMIT, line).to_string()
+    }
+
+    /// A program is held to the release line it was given, the version it says and the commit it
+    /// names, in its --version and its --build-info alike.
+    #[cfg(unix)]
+    #[test]
+    fn a_program_is_held_to_its_line_its_version_and_its_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let line = "https://r.example release prod a,b,c d,e,f";
+        let said = format!("boxmux 1.2.3 commit {}", COMMIT);
+        let built = program(dir.path(), line, &said, &info(line));
+        assert!(check(&built, "1.2.3", line, COMMIT).is_ok());
         assert_eq!(
-            check(&built, "1.2.4", line).unwrap_err(),
+            check(&built, "1.2.4", line, COMMIT).unwrap_err(),
             format!(
-                "{} says \"boxmux 1.2.3 commit unknown (built without git metadata)\", and the release is boxmux 1.2.4",
-                program.display()
+                "{} says {:?}, and the release is boxmux 1.2.4 commit {}",
+                built.program.display(),
+                said,
+                COMMIT
             )
         );
         let other = "https://r.example nightly prod a,b,c d,e,f";
         assert_eq!(
-            check(&built, "1.2.3", other).unwrap_err(),
+            check(&built, "1.2.3", other, COMMIT).unwrap_err(),
             format!(
                 "{} was built without the release line it was given ({})",
-                program.display(),
+                built.program.display(),
                 other
             )
+        );
+
+        // A program that names no commit, or another, is no release of COMMIT.
+        let unknown = program(
+            dir.path(),
+            line,
+            "boxmux 1.2.3 commit unknown (built without git metadata)",
+            &info(line),
+        );
+        let error = check(&unknown, "1.2.3", line, COMMIT).unwrap_err();
+        assert!(error.contains("commit unknown"), "{}", error);
+        let elsewhere = expected_build_info("1.2.3", &"f".repeat(40), line).to_string();
+        let error = check(
+            &program(dir.path(), line, &said, &elsewhere),
+            "1.2.3",
+            line,
+            COMMIT,
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("--build-info") && error.contains(&"f".repeat(40)),
+            "{}",
+            error
+        );
+    }
+
+    #[test]
+    fn a_release_says_what_it_is_in_the_shape_every_published_program_does() {
+        assert_eq!(
+            expected_build_info(
+                "1.2.3",
+                COMMIT,
+                "https://r.example nightly staging a,b,c d,e,f"
+            ),
+            serde_json::json!({
+                "program": "boxmux",
+                "version": "1.2.3",
+                "commit": COMMIT,
+                "release": {"channel": "nightly", "registry": "https://r.example", "environment": "staging"},
+            })
+        );
+    }
+
+    /// Runs git in `dir` with nothing of the machine's configuration.
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", dir.join(".no-global-config"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {:?}: {:?}", args, out);
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    }
+
+    /// A release is built from exactly a commit: its checkout's own, clean, or the one its build
+    /// is given (BOXMUX_SOURCE_COMMIT) for a tree with no git metadata of its own, as a release
+    /// guest's is; never none, and never a commit the checkout is not.
+    #[test]
+    fn a_release_is_built_from_exactly_a_commit() {
+        let plain = tempfile::tempdir().unwrap();
+        assert_eq!(
+            source_commit(plain.path(), Some(COMMIT.to_string())).unwrap(),
+            COMMIT
+        );
+        let error = source_commit(plain.path(), None).unwrap_err();
+        assert!(
+            error.contains("no git metadata") && error.contains("BOXMUX_SOURCE_COMMIT"),
+            "{}",
+            error
+        );
+
+        let repo = tempfile::tempdir().unwrap();
+        git(repo.path(), &["init", "-q"]);
+        std::fs::write(repo.path().join("tracked"), "one").unwrap();
+        git(repo.path(), &["add", "tracked"]);
+        git(repo.path(), &["commit", "-q", "-m", "one"]);
+        let head = git(repo.path(), &["rev-parse", "HEAD"]);
+        assert_eq!(source_commit(repo.path(), None).unwrap(), head);
+        assert_eq!(
+            source_commit(repo.path(), Some(head.clone())).unwrap(),
+            head
+        );
+        let error = source_commit(repo.path(), Some(COMMIT.to_string())).unwrap_err();
+        assert!(error.contains(COMMIT) && error.contains(&head), "{}", error);
+        std::fs::write(repo.path().join("new"), "").unwrap();
+        let error = source_commit(repo.path(), None).unwrap_err();
+        assert!(
+            error.contains(&format!("{}-dirty", head)) && error.contains("exactly a commit"),
+            "{}",
+            error
         );
     }
 

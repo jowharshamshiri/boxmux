@@ -9,6 +9,11 @@ use std::process::Command;
 /// place of a commit.
 pub const UNKNOWN: &str = "unknown (built without git metadata)";
 
+/// The variable a build is given the commit of its tree in, as forty lower-case hexadecimal
+/// digits, by whoever knows the tree is exactly that commit: a release build, whose tree may
+/// carry no git metadata of its own.
+pub const SOURCE_COMMIT: &str = "BOXMUX_SOURCE_COMMIT";
+
 /// What `--version` says about the commit, and what can change it.
 pub struct Commit {
     /// `<40-character commit>`, the same followed by `-dirty` when the tree has changes git has
@@ -16,6 +21,49 @@ pub struct Commit {
     pub stamp: String,
     /// The files and folders whose change can change the stamp.
     pub watch: Vec<PathBuf>,
+}
+
+/// The commit the tree at `root` is, for a build given `given` ([`SOURCE_COMMIT`]): the given
+/// commit, when the tree has no git metadata of its own or git says it is exactly that commit,
+/// clean; with none given, what [`describe`] finds. A given commit of another shape, or one the
+/// checkout is not, is an error naming both: a build names the commit it is, or none.
+pub fn of(root: &Path, given: Option<&str>) -> Result<Commit, String> {
+    let described = describe(root)?;
+    let Some(given) = given.filter(|given| !given.is_empty()) else {
+        return Ok(described);
+    };
+    if !is_commit(given) {
+        return Err(format!(
+            "{} must be a commit as forty lower-case hexadecimal digits, got {:?}",
+            SOURCE_COMMIT, given
+        ));
+    }
+    if described.stamp != UNKNOWN && described.stamp != given {
+        return Err(format!(
+            "{} names {}, and the checkout at {} is {}: a build names the commit it is built from",
+            SOURCE_COMMIT,
+            given,
+            root.display(),
+            described.stamp
+        ));
+    }
+    Ok(Commit {
+        stamp: given.to_string(),
+        watch: described.watch,
+    })
+}
+
+/// The commit a stamp names, when it names one whole and clean: none for a tree with changes
+/// nobody committed, or none known.
+pub fn named(stamp: &str) -> Option<&str> {
+    is_commit(stamp).then_some(stamp)
+}
+
+fn is_commit(text: &str) -> bool {
+    text.len() == 40
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// Describes the tree at `root`. Only git metadata at `root` itself counts: a tree unpacked

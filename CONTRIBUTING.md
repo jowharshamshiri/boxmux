@@ -43,7 +43,8 @@ src/
   plugin.rs          loading plugins through the C ABI
   text.rs            cleaning script output for display
   upgrade/           `boxmux upgrade`: finding, verifying and installing the newest release
-build.rs, build/commit.rs  the commit `boxmux --version` names (tested by tests/version.rs)
+build.rs, build/commit.rs  the commit `boxmux --version` and `--build-info` name, found or given
+                           (tested by tests/version.rs)
 build/release_line.rs     the release line a release build bakes in (tested by tests/release_line.rs)
 tools/boxmux-dist         builds a release archive of the platform it runs on
 schemas/app_schema.json   the configuration schema (kept in sync with the model by a test)
@@ -166,8 +167,11 @@ the program, `LICENSE`, `README.md` and the demo configurations (`layouts/*.yaml
 `examples/*.yaml` and `examples/*.sh`), and nothing else: an AppleDouble `._` file among them
 stops the release, naming it. It stops, saying why, unless
 `version.txt` and `Cargo.toml` agree, the release line is given whole and the program carries
-it, the program carries no path of the machine it was built on, and `boxmux --version` names the
-version. The same files make the same archive, byte for byte.
+it, the program carries no path of the machine it was built on, and `boxmux --version` and
+`boxmux --build-info` name the version, the release line and the commit it was built from. That
+commit is the checkout's own HEAD, which must hold nothing else; a tree with no git metadata of
+its own, as a release guest's is, is given it in `BOXMUX_SOURCE_COMMIT`, without which it stops,
+and in a checkout a commit given that is not its own stops it too. The same files make the same archive, byte for byte.
 
 On Linux the build links with the rust-lld the toolchain ships, through cc, whichever linker
 rustc would pick for the target itself, and stops, naming the path, when the toolchain has no

@@ -211,7 +211,7 @@ checksum = "dc0b364ead1874514c8c2855ab558056ebfeb775653e7ae45ff72f28f8f3166c"
 
 [[package]]
 name = "boxmux"
-version = "0.314.1244"
+version = "0.315.1264"
 dependencies = [
  "chrono",
  "clap",

@@ -175,6 +175,18 @@ Options:
   such as the crates.io package or a source tarball, says `unknown (built without git
   metadata)`. Building from a git checkout needs `git`. The form is stable, and scripts may rely
   on it: the line is exactly one of the three above, with nothing else on it.
+- `boxmux --build-info`, given alone, prints one line of JSON saying what the program is:
+
+  ```
+  {"program":"boxmux","version":"<version>","commit":"<commit>","release":{"channel":"<channel>","registry":"<registry>","environment":"<environment>"}}
+  ```
+
+  `commit` is the commit `--version` names, or `null` for a build that names none (`-dirty`,
+  or unknown). `release` is the release line a released boxmux follows (see
+  [Upgrading](#upgrading)), or `null` for a build from source. A build is given its commit in
+  `BOXMUX_SOURCE_COMMIT` (forty lower-case hexadecimal digits) when its tree has no git
+  metadata of its own; given in a checkout, it must be the checkout's clean commit, or the build
+  stops, naming both. A release always names the commit it was built from.
 - `--log-level` needs `--log-file`. `--dark` and `--light` cannot be combined.
 - The interface options cannot be combined with a control command, nor with `upgrade`, which
   reaches no running instance and so takes no `--socket` either.

@@ -6,13 +6,20 @@
 //!
 //! `boxmux-dist release --platform <platform> --out-dir <dir>` makes one archive, on a machine
 //! of that platform, and prints its path. The build is given its release line, which BoxMux's
-//! build bakes in and `boxmux upgrade` follows; an archive is never made without one.
+//! build bakes in and `boxmux upgrade` follows; an archive is never made without one. It is
+//! built from exactly a commit, which the program names (`--version`, `--build-info`): the
+//! checkout's own, clean, or, for a tree with no git metadata of its own, the one given in
+//! `BOXMUX_SOURCE_COMMIT`.
 
 // BoxMux's build script's own reading of the release line: this tool reads the variables as it
 // does, and leaves the baking, and the name it bakes into, to it.
 #[allow(dead_code)]
 #[path = "../../../build/release_line.rs"]
 mod release_line;
+// And its reading of the commit a tree is, given or found: a release names it.
+#[allow(dead_code)]
+#[path = "../../../build/commit.rs"]
+mod commit;
 
 mod archive;
 mod build;
@@ -91,10 +98,11 @@ fn release(platform: &str, out_dir: &Path) -> Result<()> {
     let version = build::version(&repo)?;
     // Before the build, which takes long: an archive without them is not made.
     let line = release_line(&|name| std::env::var(name).ok())?;
+    let commit = build::source_commit(&repo, std::env::var(commit::SOURCE_COMMIT).ok())?;
     let mut entries = archive::documents(&repo)?;
     entries.extend(archive::demos(&repo)?);
-    let built = build::build(&repo, platform)?;
-    build::check(&built, &version, &line)?;
+    let built = build::build(&repo, platform, &commit)?;
+    build::check(&built, &version, &line, &commit)?;
     entries.push(archive::Entry {
         name: platform.program().to_string(),
         from: built.program.clone(),
