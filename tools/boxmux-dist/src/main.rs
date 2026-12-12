@@ -23,6 +23,7 @@ mod commit;
 
 mod archive;
 mod build;
+mod glibc;
 mod platform;
 
 use std::path::{Path, PathBuf};

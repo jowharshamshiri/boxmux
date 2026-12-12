@@ -173,15 +173,23 @@ commit is the checkout's own HEAD, which must hold nothing else; a tree with no 
 its own, as a release guest's is, is given it in `BOXMUX_SOURCE_COMMIT`, without which it stops,
 and in a checkout a commit given that is not its own stops it too. The same files make the same archive, byte for byte.
 
-On Linux the build links with the rust-lld the toolchain ships, through cc, whichever linker
-rustc would pick for the target itself, and stops, naming the path, when the toolchain has no
-`lib/rustlib/<triple>/bin/gcc-ld/ld.lld`. std reaches `pidfd_spawnp` and `pidfd_getpid` (glibc
-2.39) weakly, and runs without them; rust-lld makes a glibc version needed only that way a weak
-need, which an older glibc starts the program past, where GNU ld would make it a hard one.
-boxmux-dist's tests check this on any Linux machine, whatever its glibc: they build a library
-with two symbol versions, an older copy holding only the first, and a program that references the
-second weakly, linked as a release is, and check that it needs the second version weakly and starts
-on the older copy. They need `cc` and `readelf` on `PATH`, and fail naming the one they do not find.
+On Linux the program runs on glibc 2.34 or later (`glibc` on the platform), and is linked for
+it by zig, which must be on `PATH` (the release guest's is zig 0.14.1): `zig cc` for
+`x86_64-linux-gnu.2.34` links against stand-ins of glibc 2.34's libraries, so each symbol the
+program takes from glibc is bound to a version that glibc has. Linked against the building
+machine's own glibc, the program would need what that glibc has: std references `pidfd_spawnp` and
+`pidfd_getpid` (glibc 2.39) weakly, and runs without them, but linked against glibc 2.39 or newer
+it needs `GLIBC_2.39` weakly, and the loader of an older glibc says on standard error, each time
+the program starts, `weak version 'GLIBC_2.39' not found`, a line a tool reading the output of
+`boxmux --version` takes for BoxMux's. Linked by zig, a weak reference to a symbol glibc 2.34 has
+not carries no version, and the program uses the symbol where the running glibc has it. zig's
+linker and its cache are made in a temporary folder outside cargo's build folder, and removed when
+the build ends. The release stops, naming each, when the program needs any `GLIBC_` version newer
+than 2.34, weak or not. boxmux-dist's tests link a program that starts a process and calls
+`hypot` (glibc 2.35) as a release does, and check that it needs nothing newer than glibc 2.34 and
+that its reference to `pidfd_spawnp` carries no version; and check that a program needing a newer
+version of a library of their own that stands for glibc, weakly or not, is refused, naming the
+version. They need `zig`, `cc` and `readelf` on `PATH`, and fail naming the one they do not find.
 
 A build given no release line, `cargo build` and `cargo install` included, is a build from
 source: `boxmux upgrade` says it has no release line to follow.

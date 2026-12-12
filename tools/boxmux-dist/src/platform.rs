@@ -12,6 +12,9 @@ pub struct Platform {
     pub target: &'static str,
     /// The oldest macOS the program runs on.
     pub macos_deployment_target: Option<&'static str>,
+    /// The oldest glibc the program runs on, on Linux: it is linked for that glibc, and needs no
+    /// newer version of it (`glibc`).
+    pub glibc: Option<&'static str>,
 }
 
 impl Platform {
@@ -26,16 +29,19 @@ pub const PLATFORMS: &[Platform] = &[
         id: "linux-x86_64",
         target: "x86_64-unknown-linux-gnu",
         macos_deployment_target: None,
+        glibc: Some("2.34"),
     },
     Platform {
         id: "darwin-arm64",
         target: "aarch64-apple-darwin",
         macos_deployment_target: Some("12.0"),
+        glibc: None,
     },
     Platform {
         id: "windows-x86_64",
         target: "x86_64-pc-windows-msvc",
         macos_deployment_target: None,
+        glibc: None,
     },
 ];
 
@@ -86,6 +92,14 @@ mod tests {
                 other => other,
             };
             assert_eq!(release::platform_of(os, arch), Some(p.id), "{}", p.target);
+            // Only Linux is linked for a glibc, and its floor is a glibc release.
+            assert_eq!(p.glibc.is_some(), os == "linux", "{}", p.id);
+            assert!(
+                p.glibc
+                    .is_none_or(|floor| crate::glibc::Release::parse(floor).is_some()),
+                "{}",
+                p.id
+            );
         }
         assert_eq!(PLATFORMS.len(), 3);
         // Linux on arm64 is not released: a machine there builds BoxMux from source.
