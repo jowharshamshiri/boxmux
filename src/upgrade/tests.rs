@@ -361,6 +361,123 @@ fn the_newest_release_signed_by_the_builds_roots_is_installed() {
         .contains("boxmux 0.300.1 is the newest release on the release channel for linux-x86_64"));
 }
 
+/// On Windows the newest release is installed from its zip while the BoxMux it replaces is
+/// running: Windows will not replace a running program's file, so the running one moves aside
+/// to `boxmux.exe.old` and runs on, and the next upgrade, once it has ended, removes it.
+#[cfg(windows)]
+#[test]
+fn a_running_boxmux_is_upgraded_on_windows() {
+    const WINDOWS: &str = "windows-x86_64";
+    let dir = tempfile::tempdir().unwrap();
+    // A program that says it is BoxMux `version`, and with `wait` runs until its input closes:
+    // Windows runs no script as an .exe, so it is compiled, by the compiler that built this test.
+    let built = |version: &str| -> Vec<u8> {
+        let source = dir.path().join(format!("{version}.rs"));
+        let program = dir.path().join(format!("{version}.exe"));
+        std::fs::write(
+            &source,
+            format!(
+                "fn main() {{\n    if std::env::args().any(|a| a == \"wait\") {{\n        \
+                 println!(\"running\");\n        let _ = std::io::stdin().read_line(&mut String::new());\n    \
+                 }} else {{\n        println!(\"boxmux {version} commit unknown (built without git metadata)\");\n    }}\n}}\n"
+            ),
+        )
+        .unwrap();
+        let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+        let done = std::process::Command::new(rustc)
+            .args(["--crate-name", "stand_in", "-o"])
+            .arg(&program)
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(
+            done.status.success(),
+            "{}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+        std::fs::read(&program).unwrap()
+    };
+    let publisher = Publisher::new();
+    let serve = |version: &str, program: &[u8]| {
+        let at = |name: &str| format!("{}/{}", release::ARCHIVE_ROOT, name);
+        let archive = zip(&[
+            (&at("boxmux.exe"), program),
+            (&at("LICENSE"), b"MIT"),
+            (&at("README.md"), b"# BoxMux"),
+        ]);
+        let served = Served::default();
+        served.publish(&publisher, "prod", "release", version, WINDOWS, archive);
+        served
+    };
+    let line = publisher.line("release", "prod");
+    let folder = dir.path().join("installed");
+    std::fs::create_dir(&folder).unwrap();
+    let program = folder.join("boxmux.exe");
+    let aside = folder.join("boxmux.exe.old");
+    let (first, second, third) = (built("0.287.728"), built("0.300.1"), built("0.301.2"));
+    std::fs::write(&program, &first).unwrap();
+
+    let mut running = std::process::Command::new(&program)
+        .arg("wait")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = String::new();
+    std::io::BufRead::read_line(
+        &mut std::io::BufReader::new(running.stdout.as_mut().unwrap()),
+        &mut said,
+    )
+    .unwrap();
+    assert_eq!(said.trim(), "running");
+
+    let outcome = upgrade_with(
+        &serve("0.300.1", &second),
+        &line,
+        WINDOWS,
+        NOW,
+        &program,
+        "0.287.728",
+    )
+    .unwrap();
+    assert!(
+        matches!(&outcome, Outcome::Installed { from, to, .. } if from == "0.287.728" && to == "0.300.1"),
+        "{outcome:?}"
+    );
+    assert_eq!(std::fs::read(&program).unwrap(), second);
+    assert_eq!(std::fs::read(&aside).unwrap(), first);
+    assert_eq!(
+        running.try_wait().unwrap(),
+        None,
+        "the running BoxMux was ended by its upgrade"
+    );
+
+    // While it runs, its file cannot go, and an upgrade says so and changes nothing.
+    let newer = serve("0.301.2", &third);
+    let refused = upgrade_with(&newer, &line, WINDOWS, NOW, &program, "0.300.1").unwrap_err();
+    assert!(
+        refused.contains("is that boxmux still running?"),
+        "{refused}"
+    );
+    assert_eq!(std::fs::read(&program).unwrap(), second);
+
+    drop(running.stdin.take());
+    assert!(running.wait().unwrap().success());
+    upgrade_with(&newer, &line, WINDOWS, NOW, &program, "0.300.1").unwrap();
+    assert_eq!(std::fs::read(&program).unwrap(), third);
+    assert_eq!(std::fs::read(&aside).unwrap(), second);
+    let mut left: Vec<_> = std::fs::read_dir(&folder)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    left.sort();
+    assert_eq!(
+        left,
+        ["boxmux.exe", "boxmux.exe.old"],
+        "an upgrade left something beside the program"
+    );
+}
+
 /// The same release, or an older one, installs nothing: never a downgrade.
 #[test]
 fn a_release_no_later_than_the_running_one_installs_nothing() {

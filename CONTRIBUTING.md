@@ -158,8 +158,8 @@ changelog. What a release needs from this repository is `tools/boxmux-dist`:
 cargo run --locked -p boxmux-dist -- release --platform linux-x86_64 --out-dir out/dist
 ```
 
-It builds `boxmux` for the platform it runs on (`linux-x86_64`, `darwin-arm64`; `windows-x86_64`
-once its release build is set up; Linux on arm64 is not released, and is built from source)
+It builds `boxmux` for the platform it runs on (`linux-x86_64`, `darwin-arm64` or
+`windows-x86_64`; Linux on arm64 is not released, and is built from source)
 with the release line in its environment, the five variables `build/release_line.rs` names, and
 writes
 `boxmux-<version>-<platform>.tar.gz` (a `.zip` for Windows), whose one directory `boxmux/` holds
