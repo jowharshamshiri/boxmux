@@ -155,7 +155,8 @@ crate to crates.io. The release's notes are written there too; this repository k
 changelog. What a release needs from this repository is `tools/boxmux-dist`:
 
 ```bash
-cargo run --locked -p boxmux-dist -- release --platform linux-x86_64 --out-dir out/dist
+cargo run --locked -p boxmux-dist -- release --platform linux-x86_64 \
+    --notices THIRD-PARTY-NOTICES --out-dir out/dist
 ```
 
 It builds `boxmux` for the platform it runs on (`linux-x86_64`, `darwin-arm64` or
@@ -163,9 +164,12 @@ It builds `boxmux` for the platform it runs on (`linux-x86_64`, `darwin-arm64` o
 with the release line in its environment, the five variables `build/release_line.rs` names, and
 writes
 `boxmux-<version>-<platform>.tar.gz` (a `.zip` for Windows), whose one directory `boxmux/` holds
-the program, `LICENSE`, `README.md` and the demo configurations (`layouts/*.yaml`,
-`examples/*.yaml` and `examples/*.sh`), and nothing else: an AppleDouble `._` file among them
-stops the release, naming it. It stops, saying why, unless
+the program, `LICENSE`, `README.md`, `THIRD-PARTY-NOTICES` and the demo configurations
+(`layouts/*.yaml`, `examples/*.yaml` and `examples/*.sh`), and nothing else: an AppleDouble `._` file among them
+stops the release, naming it. `--notices` names the file holding the notices of the third-party
+software the program is built from, the licence of each crate compiled for that platform: the
+release makes them from `Cargo.lock`, and no archive is made without them. It stops, saying why,
+unless
 `version.txt` and `Cargo.toml` agree, the release line is given whole and the program carries
 it, the program carries no path of the machine it was built on, and `boxmux --version` and
 `boxmux --build-info` name the version, the release line and the commit it was built from. That

@@ -14,6 +14,10 @@ use std::path::{Path, PathBuf};
 /// The documents every archive carries from the repository's root.
 pub const DOCUMENTS: [&str; 2] = ["LICENSE", "README.md"];
 
+/// What an archive carries the notices of the third-party software its program is built from as.
+/// They differ by platform, so they are given to each release, not kept in the repository.
+pub const NOTICES: &str = "THIRD-PARTY-NOTICES";
+
 /// The configurations BoxMux ships as demos, which every archive carries from the repository
 /// in folders of the same name: each folder's files of these kinds, not its subfolders. A
 /// script is carried as a program.
@@ -54,6 +58,21 @@ pub fn documents(repo: &Path) -> Result<Vec<Entry>> {
             program: false,
         })
         .collect())
+}
+
+/// The third-party notices a release is given, `from` a file holding them: a release without them
+/// is not made.
+pub fn notices(from: &Path) -> Result<Entry> {
+    let text = std::fs::read_to_string(from)
+        .map_err(|e| format!("cannot read the notices {}: {}", from.display(), e))?;
+    if text.trim().is_empty() {
+        return Err(format!("the notices {} are empty", from.display()));
+    }
+    Ok(Entry {
+        name: NOTICES.to_string(),
+        from: from.to_path_buf(),
+        program: false,
+    })
 }
 
 /// The demo configurations of [`DEMOS`] in the repository, each folder's in name order. A
@@ -484,6 +503,22 @@ mod tests {
     }
 
     /// A repository missing a document is refused, naming it.
+    /// An archive carries the notices it is given, and is not made of none.
+    #[test]
+    fn missing_or_empty_notices_are_refused_naming_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let given = dir.path().join("made-notices");
+        let e = notices(&given).err().expect("they are missing");
+        assert!(e.contains("made-notices"), "{}", e);
+        std::fs::write(&given, "\n").unwrap();
+        let e = notices(&given).err().expect("they are empty");
+        assert!(e.contains("are empty"), "{}", e);
+        std::fs::write(&given, "crates and their licences\n").unwrap();
+        let entry = notices(&given).unwrap();
+        assert_eq!((entry.name.as_str(), entry.program), (NOTICES, false));
+        assert_eq!(entry.from, given);
+    }
+
     #[test]
     fn a_missing_document_is_refused_naming_it() {
         let dir = tempfile::tempdir().unwrap();

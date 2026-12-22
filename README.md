@@ -18,9 +18,9 @@ BoxMux is released from [bahramj.com](https://bahramj.com/products/) as signed a
 for each platform: Linux on x86_64 (glibc 2.34 or later) and macOS on Apple silicon (macOS 12
 or later). Linux on arm64 has no release: build it from source there (`cargo install boxmux`).
 Each, `boxmux-<version>-<platform>.tar.gz`, unpacks to one directory,
-`boxmux/`, holding the `boxmux` program, `LICENSE`, this README and the ready-made
-configurations in `layouts/` and `examples/`. The apt and dnf packages put the README, the
-licence and those configurations in `/usr/share/doc/boxmux`.
+`boxmux/`, holding the `boxmux` program, `LICENSE`, `THIRD-PARTY-NOTICES` (the licences of the
+software it is built from), this README and the ready-made configurations in `layouts/` and
+`examples/`. The apt and dnf packages put all but the program in `/usr/share/doc/boxmux`.
 
 - From the archive: unpack it anywhere and run `boxmux/boxmux`.
 - With apt or dnf, from bahramj.com's package repository (each release's notes say how to add
