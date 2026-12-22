@@ -133,7 +133,7 @@ The site in `docs/` is built from Markdown in `docs/src/content/`.
 cd docs
 npm ci
 npm run dev      # local preview
-npm run build    # the static site in docs/build
+npm run build    # type-check, then build the static site in docs/build
 ```
 
 The build writes every page into a folder of its own, `docs/<page>/index.html`, so a page loaded

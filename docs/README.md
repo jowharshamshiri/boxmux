@@ -47,7 +47,7 @@ You need Node.js 20 or newer.
 cd docs
 npm ci            # install the dependencies from package-lock.json
 npm run dev       # local preview with live reload
-npm run build     # build the static site into docs/build
+npm run build     # type-check, then build the static site into docs/build
 npm run preview   # serve the built site
 npm run check     # type-check the Svelte and TypeScript code
 ```
