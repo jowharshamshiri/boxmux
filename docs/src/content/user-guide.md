@@ -356,6 +356,7 @@ The `results` box starts with its content. Running Build adds a "Build" tab once
 | Move a box | Drag its top border |
 | Resize a box | Drag its bottom-right corner (`⋱`) |
 | Copy the focused box's text | Ctrl+C |
+| Draw the whole screen again | Ctrl+L |
 | Quit | `q` |
 
 Moved and resized boxes are saved to the YAML file. Start BoxMux with `--lock` to turn moving and resizing off and never write the file.

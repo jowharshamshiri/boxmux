@@ -134,7 +134,7 @@ See [Data Visualization](/docs/data-visualization) and [Plugin System](/docs/plu
   Windows).
 - Commands: `replace_box_content`, `replace_box_script`, `stop_box_refresh`,
   `start_box_refresh`, `replace_box`, `add_box`, `remove_box`, `switch_active_layout`,
-  `spawn_pty_process`, `kill_pty_process`, `restart_pty_process`, `query_pty_status`,
+  `redraw_screen`, `spawn_pty_process`, `kill_pty_process`, `restart_pty_process`, `query_pty_status`,
   `send_pty_input` and `send_signal` (Unix only).
 - `replace_box_content` writes to the box's socket tab, or with `target: content` replaces
   the box's own content in place.

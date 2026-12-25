@@ -350,6 +350,20 @@ boxmux switch_active_layout monitoring
 
 Error: `no layout with id '<id>'`.
 
+### redraw_screen
+
+Draws the whole screen again, every cell of it, as Ctrl+L does. Every other frame sends only
+the cells that changed since the one before, so text another program wrote over the screen stays
+where nothing changes; this mends it. It has no fields besides `command`.
+
+```bash
+boxmux redraw_screen
+```
+
+```json
+{"command":"redraw_screen"}
+```
+
 ### spawn_pty_process
 
 Runs a script in a pseudo-terminal and shows the terminal in a new tab of the box. The tab is

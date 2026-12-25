@@ -12,6 +12,7 @@
     { "$ref": "#/definitions/add_box" },
     { "$ref": "#/definitions/remove_box" },
     { "$ref": "#/definitions/switch_active_layout" },
+    { "$ref": "#/definitions/redraw_screen" },
     { "$ref": "#/definitions/spawn_pty_process" },
     { "$ref": "#/definitions/kill_pty_process" },
     { "$ref": "#/definitions/restart_pty_process" },
@@ -60,6 +61,7 @@
     },
     { "command": "remove_box", "box_id": "alerts" },
     { "command": "switch_active_layout", "layout_id": "monitoring" },
+    { "command": "redraw_screen" },
     { "command": "spawn_pty_process", "box_id": "shell", "script": ["htop"] },
     { "command": "spawn_pty_process", "box_id": "menu", "script": ["top"], "redirect_output": "shell" },
     { "command": "kill_pty_process", "box_id": "shell" },
@@ -190,6 +192,15 @@
         "layout_id": { "type": "string", "description": "The layout to show." }
       },
       "required": ["command", "layout_id"],
+      "additionalProperties": false
+    },
+    "redraw_screen": {
+      "type": "object",
+      "description": "Draws the whole screen again, every cell of it, as Ctrl+L does. Every other frame sends only the cells that changed, so this mends a screen another program wrote over.",
+      "properties": {
+        "command": { "const": "redraw_screen" }
+      },
+      "required": ["command"],
       "additionalProperties": false
     },
     "spawn_pty_process": {

@@ -34,6 +34,10 @@ impl<D: Display> Runtime<D> {
                 muxbox,
             } => self.add_box(&layout_id, parent_id.as_deref(), muxbox.into_muxbox()),
             SocketFunction::RemoveBox { box_id } => self.remove_box(&box_id),
+            SocketFunction::RedrawScreen => {
+                self.redraw_whole();
+                Ok(Reply::ok())
+            }
             SocketFunction::SwitchActiveLayout { layout_id } => self.switch_layout(&layout_id),
             SocketFunction::SpawnPtyProcess {
                 box_id,

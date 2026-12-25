@@ -236,7 +236,7 @@ with `[`, `]`, `{`, `}` or `,` is quoted in YAML's inline style (`{"Ctrl+]": bac
 Things to know:
 
 - A plain `q` always quits, and on Unix `Ctrl+z` suspends BoxMux; binding either is an error.
-- Keys that BoxMux uses (Tab, arrows, Enter, Page Up/Down, Home/End, Ctrl+C) do their usual job
+- Keys that BoxMux uses (Tab, arrows, Enter, Page Up/Down, Home/End, Ctrl+C, Ctrl+L) do their usual job
   and then also run any binding for them.
 - When the focused box shows a running terminal, every key except Ctrl+] goes to the program,
   Tab and Shift+Tab included, and no bindings run. Ctrl+] takes the focus out of the terminal

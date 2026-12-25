@@ -134,6 +134,7 @@ Commands:
   add_box               Add a box, described in JSON, to a layout
   remove_box            Remove a box
   switch_active_layout  Show another layout
+  redraw_screen         Draw the whole screen again, as Ctrl+L does
   spawn_pty_process     Run a script in a terminal shown in a box
   kill_pty_process      Stop the process in a box's visible tab
   restart_pty_process   Restart the process in a box's visible tab
@@ -255,7 +256,7 @@ nothing to run, is a button whose press only reaches the subscribers.
 - **Keyboard**: Tab and Shift+Tab move the focus along `tab_order` (or `next_focus_id`); in a
   focused terminal every key goes to the program, Tab included, and Ctrl+] leaves it; arrows
   and Page Up/Down scroll, Ctrl+C copies the focused box's visible text to the clipboard
-  (through the terminal, with OSC 52).
+  (through the terminal, with OSC 52), and Ctrl+L draws the whole screen again.
 - **Hyperlinks**: OSC 8 links (`ESC ] 8 ; id=<id> ; <URI> ST`, the text, `ESC ] 8 ; ; ST`) in a
   box's text or script output, in a choice's label and in what a program prints in a terminal
   box reach your terminal as links. A link wrapped or cut across lines is the same link, with

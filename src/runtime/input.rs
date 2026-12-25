@@ -89,8 +89,13 @@ impl<D: Display> Runtime<D> {
 
     fn handle_key(&mut self, key: KeyEvent) {
         let key = canonical_key(key);
+        let redraw = key.code == KeyCode::Char('l') && key.modifiers == KeyModifiers::CONTROL;
         if self.confirmation.is_some() {
-            self.confirmation_key(key);
+            if redraw {
+                self.redraw_whole();
+            } else {
+                self.confirmation_key(key);
+            }
             return;
         }
         // A focused terminal receives every key, Tab and Shift+Tab included, except the escape
@@ -139,6 +144,7 @@ impl<D: Display> Runtime<D> {
             {
                 self.copy_focused_box();
             }
+            _ if redraw => self.redraw_whole(),
             KeyCode::Tab => self.move_focus(true),
             KeyCode::BackTab => self.move_focus(false),
             KeyCode::Enter if plain => {

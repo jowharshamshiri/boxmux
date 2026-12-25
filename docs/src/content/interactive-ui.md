@@ -55,6 +55,7 @@ One box at a time has the focus. Its border uses the focus color (the theme's bl
 | Home / End | Scroll to the left / right end |
 | Ctrl+Home / Ctrl+End | Scroll to the top / bottom |
 | Ctrl+C (Cmd+C where the terminal passes it) | Copy the focused box's text to the clipboard |
+| Ctrl+L | Draw the whole screen again (a focused terminal box receives it instead) |
 | Ctrl+Z | Suspend BoxMux (Unix); `fg` resumes it |
 
 Keys also run `hot_keys` and `on_keypress` handlers; see [Key Bindings](/docs/user-guide#key-bindings).

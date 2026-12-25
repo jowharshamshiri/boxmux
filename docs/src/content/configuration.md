@@ -867,6 +867,7 @@ The mouse and clipboard need no configuration.
 - Drag a box's top border to move it, and its bottom-right corner (`⋱`) to resize it. The new position is written back to the YAML file. Comments are kept, and each edge keeps its unit (percent or cells). Start boxmux with `--lock` to turn moving and resizing off; the file is then never written.
 - Click a scrollbar track to jump, drag the knob to scroll, or use the mouse wheel (3 lines per step).
 - Ctrl+C (or Cmd+C) copies the text of the focused box's visible tab to the clipboard, using the OSC 52 escape sequence. When the focused box shows a live terminal, Ctrl+C goes to the program instead.
+- Ctrl+L draws the whole screen again. When the focused box shows a live terminal, Ctrl+L goes to the program instead.
 
 ## Variable System
 

@@ -225,6 +225,8 @@ Running a `.ps1` file from a script can be blocked by the PowerShell execution p
 
 If a program run by BoxMux resets the terminal modes, BoxMux restores raw mode and mouse capture, and turns autowrap off again, on the next frame. BoxMux reads the terminal's size before every frame, so it is always laid out for the size the terminal has, and a resize, even one back to the same size, redraws the whole screen. While it runs, autowrap is off, so nothing it writes wraps onto the next row or scrolls the screen, not even a frame that reaches the terminal after the terminal was made smaller; it is turned back on when BoxMux exits or is suspended.
 
+If another program wrote over the screen, press Ctrl+L, or run `boxmux redraw_screen`: BoxMux draws every cell again. Every other frame sends only the cells that changed.
+
 If BoxMux was killed (for example with `kill -9`) and your shell is left echoing mouse escape codes or not showing typed text, run `reset`.
 
 ### Colors Look Wrong

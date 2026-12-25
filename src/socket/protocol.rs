@@ -45,6 +45,8 @@ pub enum SocketFunction {
     RemoveBox { box_id: String },
     /// Shows another layout.
     SwitchActiveLayout { layout_id: String },
+    /// Draws the whole screen again, every cell of it, as Ctrl+L does.
+    RedrawScreen,
     /// Starts `script` in a PTY whose screen is shown in `box_id` (or `redirect_output`).
     SpawnPtyProcess {
         box_id: String,
@@ -369,6 +371,7 @@ mod tests {
             SocketFunction::AddBox { .. } => "add_box",
             SocketFunction::RemoveBox { .. } => "remove_box",
             SocketFunction::SwitchActiveLayout { .. } => "switch_active_layout",
+            SocketFunction::RedrawScreen => "redraw_screen",
             SocketFunction::Subscribe => "subscribe",
             SocketFunction::SpawnPtyProcess { .. } => "spawn_pty_process",
             SocketFunction::KillPtyProcess { .. } => "kill_pty_process",
@@ -413,6 +416,7 @@ mod tests {
             SocketFunction::SwitchActiveLayout {
                 layout_id: "l".into(),
             },
+            SocketFunction::RedrawScreen,
             SocketFunction::SpawnPtyProcess {
                 box_id: id(),
                 script: vec!["top".into()],

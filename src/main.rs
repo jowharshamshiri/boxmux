@@ -159,6 +159,9 @@ fn cli() -> Command {
                 .arg(Arg::new("layout_id").required(true)),
         )
         .subcommand(
+            Command::new("redraw_screen").about("Draw the whole screen again, as Ctrl+L does"),
+        )
+        .subcommand(
             Command::new("spawn_pty_process")
                 .about("Run a script in a terminal shown in a box")
                 .arg(box_id_arg())
@@ -392,6 +395,7 @@ fn control(socket: &str, name: &str, args: &ArgMatches) -> Result<(), String> {
         "switch_active_layout" => SocketFunction::SwitchActiveLayout {
             layout_id: arg(args, "layout_id"),
         },
+        "redraw_screen" => SocketFunction::RedrawScreen,
         "spawn_pty_process" => SocketFunction::SpawnPtyProcess {
             box_id: arg(args, "box_id"),
             script: lines(args, "script"),

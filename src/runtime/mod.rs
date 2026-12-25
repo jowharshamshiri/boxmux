@@ -352,7 +352,8 @@ impl<D: Display> Runtime<D> {
     /// Draws the next frame whole, every cell of it. After the terminal is resized, even back to
     /// the size of the last frame, or given back by another program, what it shows is not that
     /// frame: a terminal may move, keep or blank rows as it resizes.
-    fn redraw_whole(&mut self) {
+    /// Ctrl+L and `redraw_screen` ask for it too, for a screen another program wrote over.
+    pub(super) fn redraw_whole(&mut self) {
         self.frame = None;
         self.dirty = true;
     }

@@ -2862,6 +2862,74 @@ fn a_frame_drawn_for_a_larger_terminal_than_it_reaches_never_scrolls_the_screen(
     }
 }
 
+/// Text another program wrote over the screen stays through a frame, which sends only the cells
+/// that changed, and is gone once the user asks for the whole screen, with Ctrl+L or
+/// `redraw_screen`, also under an open confirmation. Unix only: on Windows the console host
+/// between boxmux and the terminal passes on only what differs from the screen it holds.
+#[test]
+#[cfg(unix)]
+fn a_redraw_the_user_asks_for_mends_a_screen_another_program_wrote_over() {
+    let fixture = Fixture::new();
+    let config = fixture.write_config(
+        r#"
+app:
+  layouts:
+    - id: main
+      root: true
+      children:
+        - id: still
+          title: Still
+          position: {x1: "0%", y1: "0%", x2: "100%", y2: "30%"}
+          content: NEVER CHANGES
+        - id: note
+          title: Note
+          selected: true
+          tab_order: 1
+          position: {x1: "0%", y1: "35%", x2: "100%", y2: "70%"}
+          choices:
+            - {id: ask, content: ASK, script: ["true"], confirm: {text: "REALLY?"}}
+        - id: log
+          title: Log
+          position: {x1: "0%", y1: "80%", x2: "100%", y2: "100%"}
+          content: START
+"#,
+    );
+    let mut app = LiveBoxMux::spawn(&fixture, &config);
+    app.wait_for_text("ASK");
+    let wrote_over = b"\x1b[1;1HWROTE OVER THE TITLE\x1b[5;1H\x1b[2K";
+    for confirming in [false, true] {
+        if confirming {
+            app.send("\r");
+            app.wait_for_text("REALLY?");
+        }
+        for by_key in [true, false] {
+            let drawn = app.screen.text();
+            app.screen.apply(wrote_over);
+            // A frame that changes the last box alone.
+            let words = format!("CONFIRMING {} BY KEY {}", confirming, by_key);
+            control_ok(
+                &fixture,
+                &["replace_box_content", "--target", "content", "log", &words],
+            );
+            app.wait_for_text(&words);
+            assert!(
+                app.screen.find("WROTE OVER THE TITLE").is_some()
+                    && app.screen.find("NEVER CHANGES").is_none(),
+                "a frame drew more than what changed\n{}",
+                app.report()
+            );
+            if by_key {
+                app.send("\x0c");
+            } else {
+                control_ok(&fixture, &["redraw_screen"]);
+            }
+            app.wait_until("the whole screen drawn again", |screen| {
+                screen.text().lines().take(20).eq(drawn.lines().take(20))
+            });
+        }
+    }
+}
+
 /// Two layouts: `main`, shown, with a box saying HOME at its right, and `runs`, hidden, whose
 /// box `run1_box` takes a share of the screen at its top left.
 #[cfg(unix)]
