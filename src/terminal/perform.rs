@@ -378,7 +378,7 @@ impl Perform for Emulator {
                 state.set_cursor_position(0, 0);
             }
             // Double-width and double-height lines are shown at normal size.
-            (b"#", b'3' | b'4' | b'5' | b'6') => {}
+            (b"#", b'3'..=b'6') => {}
             // ST, the end of an OSC string the parser has already handed over.
             (b"", b'\\') => {}
             _ => log::debug!("unhandled ESC {:?} {}", intermediates, byte as char),
