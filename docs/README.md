@@ -69,5 +69,5 @@ npm run check         # type-check the Svelte and TypeScript code
 The documentation is published at docs.bahramj.com with each release of BoxMux, from the commit
 released. boxmux.com is published by `scripts/deploy-site.sh` (from the repository root), which
 builds it and publishes `docs/build/home` to the `gh-pages` branch. `scripts/deploy-site.sh
---dry-run` builds and commits to a local `gh-pages` worktree without pushing. The script refuses
+--dry-run` builds and makes the commit without pushing it. The script refuses
 to run while `docs/` has uncommitted changes.

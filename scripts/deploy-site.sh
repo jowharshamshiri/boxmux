@@ -3,7 +3,7 @@
 # GitHub Pages serves. The documentation is a site of its own, at docs.bahramj.com/boxmux.
 #
 # Usage: scripts/deploy-site.sh [--dry-run]
-#   --dry-run  build and commit to a local gh-pages worktree, but do not push.
+#   --dry-run  build and make the commit, naming it, but do not push it.
 set -eu
 
 dry_run=false
@@ -22,27 +22,25 @@ source_commit=$(git rev-parse --short HEAD)
 
 (cd docs && npm ci && npm run build:home)
 
-site=$(mktemp -d)
-trap 'git worktree remove --force "$site" 2>/dev/null; rm -rf "$site"' EXIT
 git fetch --quiet origin gh-pages
-git worktree add --force "$site" origin/gh-pages
-(
-    cd "$site"
-    git checkout --quiet -B gh-pages origin/gh-pages
-    # Replace the published files with the new build, keeping the repository metadata.
-    find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-    cp -R "$OLDPWD/docs/build/home/." .
-    touch .nojekyll
-    git add -A
-    if git diff --cached --quiet; then
-        echo "deploy-site: the site is unchanged"
-        exit 0
-    fi
-    git commit --quiet -m "boxmux.com from $source_commit"
-    if $dry_run; then
-        echo "dry run: committed to the local gh-pages branch; not pushed"
-    else
-        git push origin gh-pages
-        echo "deploy-site: published; GitHub Pages serves it at https://boxmux.com once it has built it"
-    fi
+published=$(git rev-parse FETCH_HEAD)
+
+# The branch holds the built files alone, so its commit is made from them, in an index of its own.
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+tree=$(
+    export GIT_INDEX_FILE="$scratch/index"
+    git --work-tree=docs/build/home add --all --force .
+    git write-tree
 )
+if [ "$tree" = "$(git rev-parse "$published^{tree}")" ]; then
+    echo "deploy-site: the site is unchanged"
+    exit 0
+fi
+commit=$(git commit-tree "$tree" -p "$published" -m "boxmux.com from $source_commit")
+if $dry_run; then
+    echo "dry run: committed as $commit; not pushed"
+else
+    git push origin "$commit:refs/heads/gh-pages"
+    echo "deploy-site: published; GitHub Pages serves it at https://boxmux.com once it has built it"
+fi
