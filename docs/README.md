@@ -17,7 +17,7 @@ docs/
 │       ├── home/       boxmux.com: the home page, and /docs/<page>/, which leads to the documentation
 │       └── docs/       the documentation
 ├── static/home/        boxmux.com's images, logos and CNAME
-├── markdown.js         what a page's Markdown becomes: heading ids, colored code, links
+├── markdown.js         what a page's Markdown becomes: heading ids, colored code, tables, links
 └── svelte.config.js    the two sites; SITE=home or SITE=docs says which is built
 ```
 

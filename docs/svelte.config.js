@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import adapter from '@sveltejs/adapter-static';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { mdsvex } from 'mdsvex';
-import { headingIds, highlighted, pageLinks } from './markdown.js';
+import { headingIds, highlighted, pageLinks, scrollingTables } from './markdown.js';
 
 // The two sites built from this folder, each with its routes in src/sites/<site>, its files in
 // static/<site>, and its output in build/<site>.
@@ -25,7 +25,7 @@ const config = {
 		mdsvex({
 			extensions: ['.md'],
 			highlight: { highlighter: highlighted },
-			rehypePlugins: [headingIds, [pageLinks, { base }]]
+			rehypePlugins: [headingIds, scrollingTables, [pageLinks, { base }]]
 		})
 	],
 

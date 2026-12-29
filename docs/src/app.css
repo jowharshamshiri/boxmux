@@ -105,20 +105,27 @@
     font-size: 0.875em;
   }
 
-  /* On a narrow window a wide table scrolls by itself, and long code wraps, so the page never does. */
-  .prose table {
-    display: block;
-    overflow-x: auto;
-  }
-
+  /* Long code in a sentence wraps, so the page is never wider than the window. */
   .prose :not(pre)>code {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .prose code::before,
   .prose code::after {
     content: "" !important;
   }
+}
+
+/* A table too wide for the text scrolls in its box (markdown.js), so the page is never wider than the
+   window. The box has the margin, or the table's would add to its neighbours'; :where lets the
+   typography plugin's rule for what follows a heading take it away. */
+:where(.table-scroll) {
+  margin-block: 1.75rem;
+  overflow-x: auto;
+}
+
+.prose .table-scroll>table {
+  margin-block: 0;
 }
 
 html {

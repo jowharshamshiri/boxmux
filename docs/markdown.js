@@ -1,5 +1,5 @@
 // What the documentation's Markdown becomes when a site is built: headings with ids, code in
-// colour, and links between pages. The built page holds all of it, with no script to draw it.
+// colour, tables that scroll, and links between pages. The built page holds all of it, with no script to draw it.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { escapeSvelte } from 'mdsvex';
@@ -66,6 +66,25 @@ export function headingIds() {
 			const before = taken.get(id) ?? 0;
 			taken.set(id, before + 1);
 			node.properties = { ...node.properties, id: before === 0 ? id : `${id}-${before}` };
+		});
+	};
+}
+
+/** Puts each table in a box of its own, which scrolls when the table is wider than the page's text. */
+export function scrollingTables() {
+	return (/** @type {Node} */ tree) => {
+		walk(tree, (node) => {
+			if (!node.children || node.properties?.className?.includes('table-scroll')) return;
+			node.children = node.children.map((child) =>
+				child.tagName === 'table'
+					? {
+							type: 'element',
+							tagName: 'div',
+							properties: { className: ['table-scroll'] },
+							children: [child]
+						}
+					: child
+			);
 		});
 	};
 }
