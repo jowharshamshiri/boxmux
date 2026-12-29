@@ -105,6 +105,16 @@
     font-size: 0.875em;
   }
 
+  /* On a narrow window a wide table scrolls by itself, and long code wraps, so the page never does. */
+  .prose table {
+    display: block;
+    overflow-x: auto;
+  }
+
+  .prose :not(pre)>code {
+    overflow-wrap: anywhere;
+  }
+
   .prose code::before,
   .prose code::after {
     content: "" !important;
