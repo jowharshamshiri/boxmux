@@ -12,7 +12,7 @@ description: Charts and tables in BoxMux boxes - chart types, data formats, tabl
 - [Rules and limits](#rules-and-limits)
 
 A box can show a chart (`chart_type`), a table (`table_data` / `table_config`) or content drawn
-by a plugin (`plugin_component`, see [Plugin System](/docs/plugin-system)). A box shows only one
+by a plugin (`plugin_component`, see [Plugin System](plugin-system.md)). A box shows only one
 of these. The chart or table is drawn as text inside the border, with a one-column margin on
 the left and right, starting at the top-left corner. It uses the box's colors, and when it is
 larger than the box it scrolls (or wraps, or is cut off) according to `overflow_behavior`.

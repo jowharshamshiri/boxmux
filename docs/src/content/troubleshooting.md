@@ -69,7 +69,7 @@ Frequent causes:
 
 | Message | Cause and fix |
 |---------|---------------|
-| `Additional properties are not allowed ('pty' was unexpected)` | Unknown key. There is no `pty: true` or `thread: true`; use `execution_mode: Pty` or `execution_mode: Thread`. Check spelling against the [configuration reference](/docs/configuration). |
+| `Additional properties are not allowed ('pty' was unexpected)` | Unknown key. There is no `pty: true` or `thread: true`; use `execution_mode: Pty` or `execution_mode: Thread`. Check spelling against the [configuration reference](configuration.md). |
 | `... is not one of ["default","black",...]` | Color names are lower case with underscores: `bright_red`, not `BrightRed`. |
 | `position.x1: 10 is not of type "string"` | An unquoted number. Write a percentage (`10%`) or a quoted cell count (`"10"`). |
 | `"2000" is not of type "integer"` | A number setting written as text, often through a variable (`refresh_interval: ${FAST}`). Variables always produce text; write the number directly. |
@@ -101,7 +101,7 @@ Other checks in this group:
 
 ### Variables Not Replaced
 
-`${NAME}` stays in the text when `NAME` is not defined in the box, its parents, the layout, the app or the environment, and has no default. Add the variable or a default (`${NAME:fallback}`). Shell forms such as `${NAME:-x}` are deliberately left for the shell. A `${...}` written inside a variable's own value is not expanded. See [Variables](/docs/variables).
+`${NAME}` stays in the text when `NAME` is not defined in the box, its parents, the layout, the app or the environment, and has no default. Add the variable or a default (`${NAME:fallback}`). Shell forms such as `${NAME:-x}` are deliberately left for the shell. A `${...}` written inside a variable's own value is not expanded. See [Variables](variables.md).
 
 ## Starting BoxMux
 
@@ -144,7 +144,7 @@ boxmux: box 'cpu' uses plugin component 'gauge', which no loaded plugin offers
 - Build the plugin before starting BoxMux. For the example plugin: `cargo build --release --manifest-path examples/plugins/gauge/Cargo.toml`.
 - A plugin built for another plugin interface version, or two plugins offering the same component, are also refused at start.
 
-See [Plugin System](/docs/plugin-system).
+See [Plugin System](plugin-system.md).
 
 ### BoxMux Starts Slowly
 
@@ -165,7 +165,7 @@ boxmux: cannot reach a boxmux instance at '/run/user/1000/boxmux.sock': No such 
 
 ### Errors from Commands
 
-A command that reaches BoxMux but fails prints the reason and exits with a non-zero status, for example `boxmux: there is no box 'statsu'`. Interface options cannot be combined with a control command: `boxmux --lock replace_box_content ...` is rejected with a usage error (exit status 2). `send_signal` is not available on Windows; use `kill_pty_process` there. See the [API Reference](/docs/api).
+A command that reaches BoxMux but fails prints the reason and exits with a non-zero status, for example `boxmux: there is no box 'statsu'`. Interface options cannot be combined with a control command: `boxmux --lock replace_box_content ...` is rejected with a usage error (exit status 2). `send_signal` is not available on Windows; use `kill_pty_process` there. See the [API Reference](api.md).
 
 ## Scripts
 
@@ -192,7 +192,7 @@ The border and title turn red when the last run of the shown tab failed: a non-z
 
 - `q` always quits; a binding for `q` never runs.
 - A box's `on_keypress` handlers run only while that box has the focus and its shown tab is not a menu.
-- When the focused box shows a running terminal program, every key except Ctrl+] goes to the program, Tab included, and no bindings run. Ctrl+] takes the focus out of the terminal and runs what is bound to it; see [Leaving a terminal](/docs/pty-features#leaving-a-terminal).
+- When the focused box shows a running terminal program, every key except Ctrl+] goes to the program, Tab included, and no bindings run. Ctrl+] takes the focus out of the terminal and runs what is bound to it; see [Leaving a terminal](pty-features.md#leaving-a-terminal).
 - Some terminals do not send certain combinations (for example Ctrl+Shift+letter, or F-keys taken by the terminal or desktop). Try another key.
 - App and layout handlers run in the background and show no output; a failure appears as a red notice on the bottom row.
 

@@ -117,7 +117,7 @@ Several commands act on the **visible tab** of a box: the tab whose content the 
 right now. A box has a tab for its static `content`, its `choices`, the output of its
 `script`, and one for every other run that writes into it (choices, key handlers, redirected
 output, `spawn_pty_process`) and for socket content. See
-[Stream Architecture](/docs/stream-architecture). `kill_pty_process`, `restart_pty_process`,
+[Stream Architecture](stream-architecture.md). `kill_pty_process`, `restart_pty_process`,
 `query_pty_status`, `send_pty_input` and `send_signal` all act on the process that feeds the
 visible tab of the box you name.
 
@@ -185,7 +185,7 @@ boxmux replace_box_content status "Deployed at 14:02" --target content
 
 To show a file that something else writes, give the box a `file` instead: it is redrawn
 whenever the file changes, with no command sent (see
-[File Boxes](/docs/configuration#file-boxes)).
+[File Boxes](configuration.md#file-boxes)).
 
 ### replace_box_script
 
@@ -368,7 +368,7 @@ boxmux redraw_screen
 
 Runs a script in a pseudo-terminal and shows the terminal in a new tab of the box. The tab is
 labelled `Terminal` (until the program sets a title), can be closed with `×`, and becomes the
-visible tab. See [PTY Features](/docs/pty-features).
+visible tab. See [PTY Features](pty-features.md).
 
 | Field | Type | Required | Default | Meaning |
 |-------|------|----------|---------|---------|
@@ -568,7 +568,7 @@ A subscriber that does not read keeps up to 1024 events waiting for it. The even
 are not kept for it; the next line it reads is a `missed` event saying how many it missed, and
 the events go on from there. No event is dropped without being counted.
 
-A choice that only tells a program it was pressed declares [`emit`](/docs/configuration#choice-properties)
+A choice that only tells a program it was pressed declares [`emit`](configuration.md#choice-properties)
 and nothing to run:
 
 ```yaml
@@ -599,7 +599,7 @@ done
 ## Box objects
 
 `replace_box` and `add_box` take a box written as JSON with the same fields as a box in the
-YAML file (see [Configuration](/docs/configuration) and `schemas/app_schema.json`). A few
+YAML file (see [Configuration](configuration.md) and `schemas/app_schema.json`). A few
 things to keep in mind:
 
 - Positions are strings, as in YAML: `"50%"` or a cell count such as `"12"`. A JSON number is
@@ -632,7 +632,7 @@ these environment variables in addition to boxmux's own environment:
 |----------|-------|
 | `BOXMUX_SOCKET` | The socket this instance listens on, exactly as boxmux was given or chose it |
 | `BOXMUX_BOX` | The id of the box whose tab receives the script's output: the box itself, or its `redirect_output` target. Empty when the output is shown nowhere: app- and layout-level `on_keypress` handlers, and choices with `output: none` |
-| `BOXMUX_OPTION` | The `id` of the answer a choice's `confirm` was given, in the script of a choice that asks (see [Confirmation](/docs/configuration#confirmation)). Not set for other scripts |
+| `BOXMUX_OPTION` | The `id` of the answer a choice's `confirm` was given, in the script of a choice that asks (see [Confirmation](configuration.md#confirmation)). Not set for other scripts |
 | `TERM` | `xterm-256color`, in PTY sessions only. Other scripts keep boxmux's `TERM` |
 
 Because `BOXMUX_SOCKET` is set, a script can control the instance that started it without

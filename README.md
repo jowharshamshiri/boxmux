@@ -8,7 +8,7 @@ mouse. A running instance can be controlled from other programs through a local 
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Crates.io](https://img.shields.io/crates/v/boxmux.svg)](https://crates.io/crates/boxmux)
-[![Documentation](https://img.shields.io/badge/docs-boxmux.com-blue.svg)](https://boxmux.com)
+[![Documentation](https://img.shields.io/badge/docs-docs.bahramj.com-blue.svg)](https://docs.bahramj.com/boxmux/)
 
 ## Installation
 
@@ -211,7 +211,7 @@ boxmux switch_active_layout main
 
 Scripts started by BoxMux get `BOXMUX_SOCKET` and `BOXMUX_BOX` (the id of the box they run for)
 in their environment, so they can control the instance they run in. The protocol is one JSON
-line per request; see the [API reference](https://boxmux.com/docs/api).
+line per request; see the [API reference](https://docs.bahramj.com/boxmux/api/).
 
 A program can also follow what happens in the interface: `boxmux subscribe` (the socket's
 `subscribe` command) prints an event on a line of its own for each choice selected, key binding
@@ -282,22 +282,22 @@ also accepted).
 
 ## Documentation
 
-The documentation is at [boxmux.com](https://boxmux.com); its source is in
+The documentation is at [docs.bahramj.com/boxmux](https://docs.bahramj.com/boxmux/); its source is in
 `docs/src/content/`.
 
-- [User Guide](https://boxmux.com/docs/user-guide): building an interface step by step
-- [Configuration Reference](https://boxmux.com/docs/configuration): every YAML setting
-- [Examples](https://boxmux.com/docs/examples)
-- [API Reference](https://boxmux.com/docs/api): the control socket and commands
-- [Drive BoxMux as a Live Control Panel](https://boxmux.com/docs/live-control-panel): another
+- [User Guide](https://docs.bahramj.com/boxmux/user-guide/): building an interface step by step
+- [Configuration Reference](https://docs.bahramj.com/boxmux/configuration/): every YAML setting
+- [Examples](https://docs.bahramj.com/boxmux/examples/)
+- [API Reference](https://docs.bahramj.com/boxmux/api/): the control socket and commands
+- [Drive BoxMux as a Live Control Panel](https://docs.bahramj.com/boxmux/live-control-panel/): another
   program keeps the screen current and hears back from its buttons
   ([`examples/live-panel/`](examples/live-panel))
-- [PTY Features](https://boxmux.com/docs/pty-features): interactive programs in boxes
-- [Data Visualization](https://boxmux.com/docs/data-visualization): charts and tables
-- [Plugin System](https://boxmux.com/docs/plugin-system): writing plugins
-- [Variables](https://boxmux.com/docs/variables)
-- [Advanced Features](https://boxmux.com/docs/advanced-features)
-- [Troubleshooting](https://boxmux.com/docs/troubleshooting)
+- [PTY Features](https://docs.bahramj.com/boxmux/pty-features/): interactive programs in boxes
+- [Data Visualization](https://docs.bahramj.com/boxmux/data-visualization/): charts and tables
+- [Plugin System](https://docs.bahramj.com/boxmux/plugin-system/): writing plugins
+- [Variables](https://docs.bahramj.com/boxmux/variables/)
+- [Advanced Features](https://docs.bahramj.com/boxmux/advanced-features/)
+- [Troubleshooting](https://docs.bahramj.com/boxmux/troubleshooting/)
 
 ## Development and testing
 

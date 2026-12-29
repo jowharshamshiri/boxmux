@@ -1,3 +1,4 @@
+import { base } from "$app/paths";
 import type { DocResolver } from "$lib/types/docs";
 import type { NavItem } from "$lib/types/nav";
 
@@ -24,8 +25,11 @@ class DocsNavigation {
                 const doc = await (resolver as DocResolver)();
                 if (!doc?.metadata?.title) continue;
 
-                let href = `/docs${path.replace(/^\/src\/content/, '').replace(/\.md$/, '')}`;
-                href = href.replace(/\/index$/, '');
+                const slug = path
+                    .replace(/^\/src\/content\//, '')
+                    .replace(/\.md$/, '')
+                    .replace(/(^|\/)index$/, '');
+                const href = slug === '' ? `${base}/` : `${base}/${slug}/`;
 
                 const { title, disabled, external, label } = doc.metadata;
                 const item: NavItem = {
@@ -63,12 +67,7 @@ class DocsNavigation {
                 return;
             }
 
-            const pathParts = item.href.split('/').filter(Boolean);
-
-            // Skip the 'docs' part as it's common to all
-            if (pathParts[0] === 'docs') {
-                pathParts.shift();
-            }
+            const pathParts = item.href.slice(base.length).split('/').filter(Boolean);
 
             if (pathParts.length === 0) {
                 // This is the root level index
@@ -78,7 +77,7 @@ class DocsNavigation {
                 const isIndex = pathParts.length === 1;
                 // Filter paths that start with this folder
                 const childPaths = allPaths.filter(path =>
-                    path?.startsWith(`/docs/${currentFolder}/`) || path === `/docs/${currentFolder}`
+                    path?.startsWith(`${base}/${currentFolder}/`)
                 );
 
                 // A folder is considered single if it has exactly one entry (itself)

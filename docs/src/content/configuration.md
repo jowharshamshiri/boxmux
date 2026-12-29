@@ -272,7 +272,7 @@ A box with one tab shows its `title` in the top border. A box with several tabs 
 
 Text that fits in the box is centered horizontally and vertically. The content area keeps a one-column margin inside the border. A terminal (`execution_mode: Pty`) fills the whole inside of the border.
 
-Script output, `content` and a `file`'s text keep their SGR color sequences, so colored output is shown in color, and their OSC 8 hyperlinks, which your terminal shows as links (see [Hyperlinks](styling/theme#hyperlinks)). The sequences are read as a terminal box reads them: the attributes and colors [PTY Features](pty-features#terminal-emulator) lists, with parameters separated by semicolons and a parameter's sub-parameters by colons, so `4:3` is a (curly) underline and `38:2::r:g:b` a 24-bit color. Other control sequences are removed.
+Script output, `content` and a `file`'s text keep their SGR color sequences, so colored output is shown in color, and their OSC 8 hyperlinks, which your terminal shows as links (see [Hyperlinks](styling/theme.md#hyperlinks)). The sequences are read as a terminal box reads them: the attributes and colors [PTY Features](pty-features.md#terminal-emulator) lists, with parameters separated by semicolons and a parameter's sub-parameters by colons, so `4:3` is a (curly) underline and `38:2::r:g:b` a 24-bit color. Other control sequences are removed.
 
 ## File Boxes
 
@@ -322,7 +322,7 @@ Choices make a menu inside a box.
 | `confirm` | `object` | No | - | Ask before the script runs: see [Confirmation](#confirmation). Requires a `script`. |
 | `copy` | `true` or `string` | No | - | Activating the choice copies text to the clipboard instead of running a script: `true` copies the label as the menu shows it, without its colors or links; a string copies that string. See [Copy Choices](#copy-choices). |
 | `execution_mode` | `string` | No | `Immediate` | `Immediate`, `Thread` or `Pty`. |
-| `emit` | `string` | No | - | Activating the choice tells the control socket's subscribers this value with the choice, and runs nothing: see [subscribe](/docs/api#subscribe). A choice with `emit` has no `script`. |
+| `emit` | `string` | No | - | Activating the choice tells the control socket's subscribers this value with the choice, and runs nothing: see [subscribe](api.md#subscribe). A choice with `emit` has no `script`. |
 | `output` | `string` | No | `tab` | `tab`: the output opens a tab, as below. `none`: the output is discarded and no tab opens; a failure is told in a notice. Requires a `script`. |
 | `redirect_output` | `string` | No | - | Box id that shows the output. Requires a `script`. |
 | `append_output` | `boolean` | No | `false` | Add new output after the old output instead of replacing it. |
@@ -377,7 +377,7 @@ choices:
     content: 'Read the guide'
 ```
 
-To change an entry's colors on a running interface, replace its box over the control socket with `replace_box`, as for its label: see [Replace a menu when its entries change](/docs/live-control-panel#replace-a-menu-when-its-entries-change).
+To change an entry's colors on a running interface, replace its box over the control socket with `replace_box`, as for its label: see [Replace a menu when its entries change](live-control-panel.md#replace-a-menu-when-its-entries-change).
 
 ### Confirmation
 
@@ -431,7 +431,7 @@ choices:
     copy: 'journalctl -u myapp -n 50' # copies this text
 ```
 
-BoxMux writes the text to the terminal as `ESC ] 52 ; c ; <base64> ST`, the text encoded as UTF-8 exactly as written, with no newline added, and shows a notice such as `copied "cargo test --workspace"`; text of several lines is shown as `copied 3 lines`. The terminal puts it on the system clipboard (see [Troubleshooting](/docs/troubleshooting#copy-to-clipboard-does-nothing)). A copy that cannot be written is shown as an error notice.
+BoxMux writes the text to the terminal as `ESC ] 52 ; c ; <base64> ST`, the text encoded as UTF-8 exactly as written, with no newline added, and shows a notice such as `copied "cargo test --workspace"`; text of several lines is shown as `copied 3 lines`. The terminal puts it on the system clipboard (see [Troubleshooting](troubleshooting.md#copy-to-clipboard-does-nothing)). A copy that cannot be written is shown as an error notice.
 
 A copy choice runs nothing: `copy` together with `script` is a configuration error, as are `copy: false` and an empty `copy`, or `copy: true` on a choice whose label shows nothing.
 
@@ -544,7 +544,7 @@ A box script runs once when its layout is first shown. With a `refresh_interval`
 ```
 
 - The terminal is the inside of the border and follows the box's size.
-- While the box has focus, every key except Ctrl+] goes to the program. This includes Tab, Shift+Tab and `q`. Ctrl+] takes the focus out of the terminal and runs what `hot_keys` and `on_keypress` bind to `Ctrl+]`; see [Leaving a terminal](/docs/pty-features#leaving-a-terminal).
+- While the box has focus, every key except Ctrl+] goes to the program. This includes Tab, Shift+Tab and `q`. Ctrl+] takes the focus out of the terminal and runs what `hot_keys` and `on_keypress` bind to `Ctrl+]`; see [Leaving a terminal](pty-features.md#leaving-a-terminal).
 - Mouse events go to the program only when it turned on mouse reporting.
 - A title the program sets becomes the tab label.
 - When the program ends with status 0, or is stopped, the border turns yellow. A failure shows the error colors.
@@ -730,7 +730,7 @@ Menu entries have their own settings: `menu_fg_color` and `menu_bg_color` for en
 
 A box is in the error state when its visible tab's last run failed.
 
-Each setting is looked up on the box, then on the enclosing boxes from the nearest out, then on the layout. When nothing sets it, the [theme](styling/theme) supplies the color. Every color setting is optional. [Visual Themes](styling/theme) describes the theme colors and how the state settings fall back.
+Each setting is looked up on the box, then on the enclosing boxes from the nearest out, then on the layout. When nothing sets it, the [theme](styling/theme.md) supplies the color. Every color setting is optional. [Visual Themes](styling/theme.md) describes the theme colors and how the state settings fall back.
 
 ```yaml
 - id: status
@@ -841,7 +841,7 @@ app:
               - {label: Memory, value: 6.1, max: 16}
 ```
 
-boxmux refuses to start if a plugin cannot be loaded, if two plugins offer the same component, or if a box uses a component no plugin offers. Plugins run inside the boxmux process with its permissions; there is no sandbox. With `refresh_interval`, a plugin box is redrawn at that interval. See [Plugin System](plugin-system) for how to write a plugin.
+boxmux refuses to start if a plugin cannot be loaded, if two plugins offer the same component, or if a box uses a component no plugin offers. Plugins run inside the boxmux process with its permissions; there is no sandbox. With `refresh_interval`, a plugin box is redrawn at that interval. See [Plugin System](plugin-system.md) for how to write a plugin.
 
 ## Layering
 
@@ -892,7 +892,7 @@ app:
 
 Substitution happens when the file is loaded, before validation. A reference to an undefined name without a default is left as written, and so is shell syntax such as `${i}`, `${X:-y}` or `${#list[@]}`. `$${` writes a literal `${`.
 
-See the [Variable System Guide](variables) for the details.
+See the [Variable System Guide](variables.md) for the details.
 
 ## Validation
 
@@ -923,7 +923,7 @@ Besides the types and allowed values of every key, the loader checks:
 - A choice with `redirect_output` has a `script`.
 - A choice with `output: none` has a `script`, and no `redirect_output`, `append_output` or `execution_mode` other than `Immediate`.
 - `refresh_interval` is at least 1, needs a `script`, a `plugin_component` or children, and is not set on a `Pty` box.
-- Key names in `hot_keys` and `on_keypress` are valid key names (see [Key names](/docs/advanced-features#key-names)), and neither `q` nor, on Unix, `Ctrl+z` is bound.
+- Key names in `hot_keys` and `on_keypress` are valid key names (see [Key names](advanced-features.md#key-names)), and neither `q` nor, on Unix, `Ctrl+z` is bound.
 - `min_width`/`min_height` are not larger than `max_width`/`max_height`.
 - A chart has `chart_data` or a `script`, `chart_data` has a `chart_type`, and a table has `table_data` or a `script`.
 - A box has at most one of `plugin_component`, `chart_type` and `table_data`/`table_config`.

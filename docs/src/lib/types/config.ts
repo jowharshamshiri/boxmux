@@ -31,15 +31,10 @@ export interface SiteConfig {
 
     /** Path to the dark theme logo (optional) */
     logoDark?: string;
-
-    /** Path to the site favicon */
-    favicon: string;
 }
 export interface PromoConfig {
     title: string;
     description: string;
     ctaText: string;
     ctaLink: string;
-    lightImage?: string;
-    darkImage?: string;
 }

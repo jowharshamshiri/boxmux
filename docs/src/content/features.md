@@ -17,9 +17,9 @@ This page lists what BoxMux does today. Each section links to the page with the 
   and column.
 - Variables: `${NAME}` and `${NAME:default}` are substituted in every string, with values from
   the box, its enclosing boxes, the layout, the app and the environment. See
-  [Variables](/docs/variables).
+  [Variables](variables.md).
 
-See the [Configuration Reference](/docs/configuration).
+See the [Configuration Reference](configuration.md).
 
 ## Layouts and boxes
 
@@ -84,7 +84,7 @@ See the [Configuration Reference](/docs/configuration).
 - A box with several outputs shows them as tabs in its top border. Tabs opened by runs can be
   closed with `×`, which also stops their process.
 
-See [Interactive UI](/docs/interactive-ui) and [Stream Architecture](/docs/stream-architecture).
+See [Interactive UI](interactive-ui.md) and [Stream Architecture](stream-architecture.md).
 
 ## Embedded terminals
 
@@ -98,7 +98,7 @@ See [Interactive UI](/docs/interactive-ui) and [Stream Architecture](/docs/strea
 - Terminal processes can be started, stopped, restarted, queried and sent input through the
   control socket.
 
-See [PTY Features](/docs/pty-features).
+See [PTY Features](pty-features.md).
 
 ## Charts, tables and plugins
 
@@ -109,7 +109,7 @@ See [PTY Features](/docs/pty-features).
 - Plugins: shared libraries with a C interface draw the content of boxes that set
   `plugin_component`.
 
-See [Data Visualization](/docs/data-visualization) and [Plugin System](/docs/plugin-system).
+See [Data Visualization](data-visualization.md) and [Plugin System](plugin-system.md).
 
 ## Mouse and keyboard
 
@@ -141,7 +141,7 @@ See [Data Visualization](/docs/data-visualization) and [Plugin System](/docs/plu
 - Each is available as a `boxmux` subcommand and as a JSON request. Boxes added or replaced
   through the socket are checked like boxes in the YAML file.
 
-See the [API Reference](/docs/api).
+See the [API Reference](api.md).
 
 ## Command line and diagnostics
 

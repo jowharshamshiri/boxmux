@@ -11,7 +11,7 @@ description: Variables, script libraries, output redirection and saving, hot key
 - [Output handling](#output-handling)
 - [Hot keys and key handlers](#hot-keys-and-key-handlers)
 - [Focus order](#focus-order)
-- [Layering with z_index](#layering-with-z_index)
+- [Layering with z_index](#layering-with-z-index)
 - [Anchors and size limits](#anchors-and-size-limits)
 - [Controlling BoxMux from its own scripts](#controlling-boxmux-from-its-own-scripts)
 - [Embedded terminals](#embedded-terminals)
@@ -81,7 +81,7 @@ app:
 
 Here `api_status` takes `SERVICE` from its enclosing box, `db_status` overrides it, `HOST`
 falls back to `DEFAULT_HOST` unless the environment defines it, and `${i}` reaches the shell
-unchanged. See [Variables](/docs/variables) for more.
+unchanged. See [Variables](variables.md) for more.
 
 ## Script libraries
 
@@ -241,7 +241,7 @@ Things to know:
 - When the focused box shows a running terminal, every key except Ctrl+] goes to the program,
   Tab and Shift+Tab included, and no bindings run. Ctrl+] takes the focus out of the terminal
   and then runs `hot_keys` and the app's and layout's `on_keypress` bound to `Ctrl+]`; see
-  [Leaving a terminal](/docs/pty-features#leaving-a-terminal).
+  [Leaving a terminal](pty-features.md#leaving-a-terminal).
 - Which keys reach BoxMux depends on the terminal; some combinations (for example many `Cmd+`
   keys on macOS) are taken by the terminal application.
 
@@ -386,7 +386,7 @@ app:
 ```
 
 Other programs can do the same with the socket path, or by writing JSON requests to the socket
-directly. See the [API Reference](/docs/api) for every command.
+directly. See the [API Reference](api.md) for every command.
 
 ## Embedded terminals
 
@@ -414,14 +414,14 @@ app:
             - top
 ```
 
-See [PTY Features](/docs/pty-features).
+See [PTY Features](pty-features.md).
 
 ## Plugins
 
 Shared libraries listed under `app.plugins` can draw the content of boxes that set
 `plugin_component`. Plugins run inside BoxMux with full privileges. See
-[Plugin System](/docs/plugin-system).
+[Plugin System](plugin-system.md).
 
 ---
 
-For every setting, see the [Configuration Reference](/docs/configuration).
+For every setting, see the [Configuration Reference](configuration.md).

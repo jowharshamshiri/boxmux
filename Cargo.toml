@@ -1,10 +1,10 @@
 [package]
 name = "boxmux"
-version = "0.321.25"
+version = "0.322.31"
 edition = "2021"
 authors = ["Bahram Shamshiri <jowharshamshiri@gmail.com>"]
 description = "YAML-driven terminal UI framework for rich, interactive CLI applications and dashboards with PTY support"
-documentation = "https://docs.rs/boxmux"
+documentation = "https://docs.bahramj.com/boxmux/"
 homepage = "https://boxmux.com"
 repository = "https://github.com/jowharshamshiri/boxmux"
 readme = "README.md"

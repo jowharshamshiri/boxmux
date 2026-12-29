@@ -92,26 +92,26 @@ Save it as `hello.yaml` and run `boxmux hello.yaml`.
 
 ## Getting started
 
-- **[User Guide](/docs/user-guide)**: building an interface step by step
-- **[Configuration Reference](/docs/configuration)**: every YAML setting
-- **[API Reference](/docs/api)**: the control socket and the command line
+- **[User Guide](user-guide.md)**: building an interface step by step
+- **[Configuration Reference](configuration.md)**: every YAML setting
+- **[API Reference](api.md)**: the control socket and the command line
 
 ## How-to guides
 
-- **[Drive BoxMux as a Live Control Panel](/docs/live-control-panel)**: another program keeps
+- **[Drive BoxMux as a Live Control Panel](live-control-panel.md)**: another program keeps
   the screen current and hears back from its buttons
 
 ## More topics
 
-- **[Data Visualization](/docs/data-visualization)**: charts and tables
-- **[Plugin System](/docs/plugin-system)**: writing plugins
-- **[PTY Features](/docs/pty-features)**: interactive programs in boxes
-- **[Advanced Features](/docs/advanced-features)**: variables, output handling, keys, focus,
+- **[Data Visualization](data-visualization.md)**: charts and tables
+- **[Plugin System](plugin-system.md)**: writing plugins
+- **[PTY Features](pty-features.md)**: interactive programs in boxes
+- **[Advanced Features](advanced-features.md)**: variables, output handling, keys, focus,
   layering, sizing, sockets and plugins together
-- **[Variables](/docs/variables)**: substitution rules
+- **[Variables](variables.md)**: substitution rules
 
 ## Resources
 
-- **[Troubleshooting](/docs/troubleshooting)**
-- **[Roadmap](/docs/roadmap)**: what exists and what is not built yet
+- **[Troubleshooting](troubleshooting.md)**
+- **[Roadmap](roadmap.md)**: what exists and what is not built yet
 - **[GitHub Repository](https://github.com/jowharshamshiri/boxmux)**: source code and issues

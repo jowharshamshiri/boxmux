@@ -15,7 +15,7 @@ There are three ways to start a program in a PTY:
 |-----|---------------------------|
 | A box with `execution_mode: Pty` and a `script` | The box's output tab. The script starts when its layout is first shown and runs once |
 | A choice with `execution_mode: Pty` | A closeable tab, labelled with the choice's `content`, in the box (or in its `redirect_output` box) |
-| The `spawn_pty_process` control command | A closeable tab labelled `Terminal` (see [API Reference](/docs/api#spawn_pty_process)) |
+| The `spawn_pty_process` control command | A closeable tab labelled `Terminal` (see [API Reference](api.md#spawn-pty-process)) |
 
 ```yaml
 app:
@@ -66,7 +66,7 @@ error.
 
 - The script runs in the app's shell (`bash` by default, `powershell` on Windows), in
   boxmux's working directory, with boxmux's environment plus `TERM=xterm-256color`,
-  `BOXMUX_SOCKET` and `BOXMUX_BOX` (see [API Reference](/docs/api#environment-of-scripts)).
+  `BOXMUX_SOCKET` and `BOXMUX_BOX` (see [API Reference](api.md#environment-of-scripts)).
 - The terminal size is the inside of the box's border: the whole area within the border,
   without the one-column margin that text boxes have.
 - When the box changes size (terminal window resized, box moved or resized with the mouse),
@@ -106,7 +106,7 @@ When the program ends, the keyboard goes back to boxmux.
 
 ### Leaving a terminal
 
-Ctrl+] takes the focus out of the terminal, as Ctrl+` does in VS Code:
+Ctrl+] takes the focus out of the terminal, as `` Ctrl+` `` does in VS Code:
 
 - The focus moves to the next box in tab order (or the terminal box's `next_focus_id`). When
   there is no other box to move to, no box has the focus.
@@ -147,7 +147,7 @@ box's own handlers among them.
 
 Ctrl+] is the key because terminals, WezTerm and xterm among them, send it as a control
 character of its own, GS (`0x1d`), which only Ctrl+5 shares; boxmux reads both as Ctrl+].
-Ctrl+` is sent as NUL, the same character as Ctrl+Space and Ctrl+@, which shells and editors
+`` Ctrl+` `` is sent as NUL, the same character as Ctrl+Space and Ctrl+@, which shells and editors
 use, so it could not be told apart from them. To send Ctrl+] itself to the program (Vim's
 jump to tag, telnet's escape), use the socket: `boxmux send_pty_input <box> $'\x1d'`.
 
@@ -262,7 +262,7 @@ each cell it goes in, as `ls --hyperlink`, `gcc` and `systemd` print them. BoxMu
 link to your terminal around those cells, so a line the program's text wrapped onto is the
 same link, with the same id. A color reset does not end a link; erasing a cell takes its link
 away. A malformed link (a parameter that is not `key=value`, a URI with a character outside
-printable ASCII) changes nothing. See [Hyperlinks](styling/theme#hyperlinks).
+printable ASCII) changes nothing. See [Hyperlinks](styling/theme.md#hyperlinks).
 
 ### Clipboard (OSC 52)
 
@@ -289,7 +289,7 @@ While the program runs, the box uses its normal colors. When it ends, the border
 | Could not be started | Error colors | `failed: <reason>` |
 
 The yellow border is fixed and takes precedence over the focus color. Error colors follow the
-`error_*` and `error_selected_*` settings (see [Configuration](/docs/configuration)).
+`error_*` and `error_selected_*` settings (see [Configuration](configuration.md)).
 
 ## Stopping and restarting
 
@@ -316,7 +316,7 @@ boxmux restart_pty_process top       # run the same script again
 boxmux spawn_pty_process tools 'ssh build-host' --redirect-output top
 ```
 
-See the [API Reference](/docs/api) for fields, results and errors.
+See the [API Reference](api.md) for fields, results and errors.
 
 ## Windows
 

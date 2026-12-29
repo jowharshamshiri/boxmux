@@ -127,24 +127,25 @@ on.
 
 ## Documentation
 
-The site in `docs/` is built from Markdown in `docs/src/content/`.
+`docs/` holds two sites: [boxmux.com](https://boxmux.com), the home page, and the documentation at
+[docs.bahramj.com/boxmux](https://docs.bahramj.com/boxmux/), built from the Markdown in
+`docs/src/content/`.
 
 ```bash
 cd docs
 npm ci
-npm run dev      # local preview
-npm run build    # type-check, then build the static site in docs/build
+npm run dev:docs    # local preview of the documentation; dev:home for boxmux.com
+npm run build       # type-check, then build both, in docs/build/docs and docs/build/home
 ```
 
-The build writes every page into a folder of its own, `docs/<page>/index.html`, so a page loaded
-directly or linked from elsewhere is that page; a page that fails to build, or a link to a page
-that is not there, fails the build. Each Markdown file is a page at `/docs/<path>` (a folder's
-`index.md` is the folder's page).
+Each Markdown file is a page at `/boxmux/<path>/` (a folder's `index.md` is the folder's page), a
+file of its own that holds all its text, so a page loaded directly or linked from elsewhere is
+that page. A page that fails to build, or a link to a page or a heading that is not there, fails
+the build. [docs/README.md](docs/README.md) says how a page is written.
 
-`scripts/deploy-docs.sh` builds the site and publishes it to the `gh-pages` branch, which serves
-boxmux.com. Once GitHub Pages has published it, `scripts/check-docs-site.sh` loads every page of
-`docs/src/content` directly from boxmux.com (or the address it is given) and names each that does
-not answer.
+The documentation is published with each release, from the commit released. The addresses it had
+under boxmux.com/docs/ lead to the same page there. `scripts/deploy-site.sh` builds boxmux.com and
+publishes it to the `gh-pages` branch, which serves it.
 
 ## Releasing
 

@@ -9,7 +9,7 @@ BoxMux does not highlight code itself. It shows the colors that programs write, 
 
 ## Colored Script Output
 
-A box script's output keeps its SGR color and style sequences: the 16 base colors, 256 colors, 24-bit colors, bold, italic, underline and the other text attributes. Each line starts in the box's own colors. OSC 8 hyperlinks are kept too (see [Hyperlinks](theme#hyperlinks)); other escape sequences are removed. See [Script Output Colors](theme#script-output-colors).
+A box script's output keeps its SGR color and style sequences: the 16 base colors, 256 colors, 24-bit colors, bold, italic, underline and the other text attributes. Each line starts in the box's own colors. OSC 8 hyperlinks are kept too (see [Hyperlinks](theme.md#hyperlinks)); other escape sequences are removed. See [Script Output Colors](theme.md#script-output-colors).
 
 Scripts in the default `Immediate` and `Thread` modes write into a pipe, not a terminal. Many programs turn their colors off in that case, so ask for color explicitly:
 
@@ -106,7 +106,7 @@ Or keep longer programs in their own files and run them: `script: ['python3 tool
 
 ### Variables and `${...}` in Scripts
 
-BoxMux replaces `${NAME}` and `${NAME:default}` in scripts when it loads the file, if `NAME` is defined in the file or in the environment. Shell syntax such as `${i}` for an undefined name, `${X:-y}` or `${#list[@]}` is left for the shell, and so is `${pkg.name}` above. Write `$${NAME}` to pass `${NAME}` to the shell unchanged, or use `$NAME` without braces. See [Variables in Scripts](../variables#variables-in-scripts).
+BoxMux replaces `${NAME}` and `${NAME:default}` in scripts when it loads the file, if `NAME` is defined in the file or in the environment. Shell syntax such as `${i}` for an undefined name, `${X:-y}` or `${#list[@]}` is left for the shell, and so is `${pkg.name}` above. Write `$${NAME}` to pass `${NAME}` to the shell unchanged, or use `$NAME` without braces. See [Variables in Scripts](../variables.md#variables-in-scripts).
 
 ```yaml
 - id: deployment

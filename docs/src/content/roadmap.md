@@ -10,7 +10,7 @@ There are no dates.
 
 ## What exists
 
-The [Features](/docs/features) page has the full list. In short:
+The [Features](features.md) page has the full list. In short:
 
 - One YAML file per interface, checked against a schema and for consistency when loaded,
   with errors that name the location.

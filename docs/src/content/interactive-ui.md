@@ -58,7 +58,7 @@ One box at a time has the focus. Its border uses the focus color (the theme's bl
 | Ctrl+L | Draw the whole screen again (a focused terminal box receives it instead) |
 | Ctrl+Z | Suspend BoxMux (Unix); `fg` resumes it |
 
-Keys also run `hot_keys` and `on_keypress` handlers; see [Key Bindings](/docs/user-guide#key-bindings).
+Keys also run `hot_keys` and `on_keypress` handlers; see [Key Bindings](user-guide.md#key-bindings).
 
 ```yaml
 app:
@@ -90,13 +90,13 @@ app:
 
 ## Menus
 
-A box with `choices` shows them as a menu. The selected entry is marked with `►` and drawn in the selected-menu colors (`selected_menu_fg_color`, `selected_menu_bg_color`). An entry can carry colors of its own, for example to show its priority: see [Choice Colors](/docs/configuration#choice-colors).
+A box with `choices` shows them as a menu. The selected entry is marked with `►` and drawn in the selected-menu colors (`selected_menu_fg_color`, `selected_menu_bg_color`). An entry can carry colors of its own, for example to show its priority: see [Choice Colors](configuration.md#choice-colors).
 
 - Up and Down move the selection, wrapping at the ends, and scroll the menu to keep it in view.
 - Enter runs the selected entry. Clicking an entry selects and runs it. Only the label is clickable, not the empty space after it.
 - While an entry's script runs, the entry shows ` …`. Running it again while it runs only brings its output tab into view.
 - A menu that a program replaces over the control socket keeps the selected entry, by id, and the rows it showed, so it can change while you read it.
-- An entry with `confirm` asks before it runs, in a window over the layout. Left and Right move between its answers, Enter chooses one, and Escape or a click outside the window cancels. See [Confirmation](/docs/configuration#confirmation).
+- An entry with `confirm` asks before it runs, in a window over the layout. Left and Right move between its answers, Enter chooses one, and Escape or a click outside the window cancels. See [Confirmation](configuration.md#confirmation).
 
 With `overflow_behavior: wrap`, long labels wrap and continue under the label, not under the `►` marker. With `truncate` they are cut with `…`.
 
@@ -109,7 +109,7 @@ A box that has more than one stream (its content, its menu, its script output, o
 - When the tabs do not fit, `◀` and `▶` appear at the ends of the bar; click them to scroll the bar. The last tab can always be scrolled into view.
 - A choice or key handler that prints nothing opens no tab. A choice's output tab opens beside the others without being shown; a key handler's tab is shown, once it is open. A terminal (`Pty`) choice's tab opens and is shown when it starts.
 
-See [Stream Architecture](/docs/stream-architecture) for how tabs are created and labelled.
+See [Stream Architecture](stream-architecture.md) for how tabs are created and labelled.
 
 ## Scrolling
 
@@ -219,15 +219,15 @@ Clicks, hover and the mouse wheel act on the box that is visible at the pointer.
 
 A box whose shown tab is a running terminal program (`execution_mode: Pty`, or a terminal started through the socket) behaves differently while it has the focus:
 
-- Every key except Ctrl+] goes to the program, including Tab, Shift+Tab, `q`, Ctrl+C and the arrow keys. Ctrl+] moves the focus to the next box (or to none, when there is no other) with the program still running, then runs what `hot_keys` and the app's and layout's `on_keypress` bind to it; see [Leaving a terminal](/docs/pty-features#leaving-a-terminal).
+- Every key except Ctrl+] goes to the program, including Tab, Shift+Tab, `q`, Ctrl+C and the arrow keys. Ctrl+] moves the focus to the next box (or to none, when there is no other) with the program still running, then runs what `hot_keys` and the app's and layout's `on_keypress` bind to it; see [Leaving a terminal](pty-features.md#leaving-a-terminal).
 - If the program has turned on mouse reporting (as `htop`, `vim` with `mouse=a`, or `mc` do), mouse clicks, drags and wheel events inside the terminal area go to the program, with coordinates relative to the box. A drag that starts in the program stays with it until the button is released. Otherwise the mouse acts on BoxMux as usual, and the wheel scrolls the terminal's scrollback.
 - The top border and the resize corner still belong to BoxMux, so the box can be moved and resized. The program is told the new size.
 
 ## Copying Text
 
-Ctrl+C copies the text of the focused box's shown tab to the clipboard, without color codes; for a menu, it copies the entry labels. BoxMux sends the text to the terminal with the OSC 52 escape sequence and shows "copied N lines". Whether the text reaches the system clipboard depends on the terminal: some need the feature enabled, and some ignore it (see [Troubleshooting](/docs/troubleshooting#copy-to-clipboard-does-nothing)).
+Ctrl+C copies the text of the focused box's shown tab to the clipboard, without color codes; for a menu, it copies the entry labels. BoxMux sends the text to the terminal with the OSC 52 escape sequence and shows "copied N lines". Whether the text reaches the system clipboard depends on the terminal: some need the feature enabled, and some ignore it (see [Troubleshooting](troubleshooting.md#copy-to-clipboard-does-nothing)).
 
-A choice with `copy` copies its label or a text it declares when it is activated, and shows what it copied, such as `copied "cargo test --workspace"` (see [Copy Choices](/docs/configuration#copy-choices)).
+A choice with `copy` copies its label or a text it declares when it is activated, and shows what it copied, such as `copied "cargo test --workspace"` (see [Copy Choices](configuration.md#copy-choices)).
 
 Programs running in terminal boxes can copy text the same way; BoxMux passes their OSC 52 requests on to your terminal, and says so in a notice when one cannot be passed on. Requests to read the clipboard are refused.
 

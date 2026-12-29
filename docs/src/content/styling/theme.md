@@ -111,7 +111,7 @@ A choice can carry its own colors, which win over the box's menu colors for that
 | `fg_color`, `bg_color` | The entry, when it is not selected | `menu_fg_color`, `menu_bg_color` |
 | `selected_fg_color`, `selected_bg_color` | The entry, while it is the selected entry | `selected_menu_fg_color`, `selected_menu_bg_color` |
 
-Each color a choice leaves out comes from the box, color by color. A choice's plain colors never stand in for its selected ones, so the selected entry stays marked, and the entry under the mouse pointer always uses the box's hover colors. [Choice Colors](/docs/configuration#choice-colors) has an example.
+Each color a choice leaves out comes from the box, color by color. A choice's plain colors never stand in for its selected ones, so the selected entry stays marked, and the entry under the mouse pointer always uses the box's hover colors. [Choice Colors](../configuration.md#choice-colors) has an example.
 
 When a box has tabs, the titles of the tabs that are not visible use the title colors.
 
@@ -145,7 +145,7 @@ On a layout, `fill: false` leaves the terminal's own background behind the boxes
 
 ### Padding and Alignment
 
-`padding` sets the empty cells between the border and the content, per side (`top` and `bottom` default to 0, `left` and `right` to 1), and `content_align: top_left` starts text that fits at the top-left corner of the padded area instead of centering it. See [Padding and Alignment](/docs/configuration#padding-and-alignment).
+`padding` sets the empty cells between the border and the content, per side (`top` and `bottom` default to 0, `left` and `right` to 1), and `content_align: top_left` starts text that fits at the top-left corner of the padded area instead of centering it. See [Padding and Alignment](../configuration.md#padding-and-alignment).
 
 ## States and Fallbacks
 

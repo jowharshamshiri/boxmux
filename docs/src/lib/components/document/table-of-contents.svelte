@@ -19,8 +19,8 @@
 				<Button
 					variant="link"
 					href="#{heading.id}"
-					style="margin-left: {(heading.level - 1) * 1}rem"
-					class="font-base text-sm text-gray-800 dark:text-neutral-300"
+					style="margin-left: {heading.level - 1}rem"
+					class="font-base h-auto min-h-9 justify-start whitespace-normal text-left text-sm text-gray-800 dark:text-neutral-300"
 				>
 					{#if heading.level > 1}
 						<ChevronRight class="mt-[5px] size-3.5 shrink-0" />

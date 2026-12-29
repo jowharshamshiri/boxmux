@@ -191,7 +191,7 @@ The executor starts runs and keeps track of the active ones:
 - Non-PTY runs get no input (stdin is empty) and are detached from boxmux's terminal: on Unix
   each runs in a new session, as the leader of its own process group; on Windows in a new
   process group without a console window. stdout and stderr are read on background threads.
-- PTY runs get a pseudo-terminal sized to the box (see [PTY Features](/docs/pty-features)).
+- PTY runs get a pseudo-terminal sized to the box (see [PTY Features](pty-features.md)).
 - An origin has at most one active run. A box script whose previous run is still going when
   its refresh is due is skipped for that interval, and the refresh keeps its cadence.
 - Stopping a run stops its whole process tree, including background processes the script

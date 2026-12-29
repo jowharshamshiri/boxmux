@@ -10,6 +10,9 @@ import {
 import type { Feature, PromoConfig, SiteConfig } from "./types/config";
 
 
+// Where the documentation is served.
+export const docsUrl = 'https://docs.bahramj.com/boxmux/';
+
 export const siteConfig: SiteConfig = {
     title: 'BoxMux',
     description:
@@ -18,21 +21,20 @@ export const siteConfig: SiteConfig = {
     npm: 'boxmux',
 
     quickLinks: [
-        { title: 'Configuration', href: '/docs/configuration' },
-        { title: 'User Guide', href: '/docs/user-guide' },
-        { title: 'API Reference', href: '/docs/api' },
-        { title: 'PTY Features', href: '/docs/pty-features' }
+        { title: 'Configuration', href: `${docsUrl}configuration/` },
+        { title: 'User Guide', href: `${docsUrl}user-guide/` },
+        { title: 'API Reference', href: `${docsUrl}api/` },
+        { title: 'PTY Features', href: `${docsUrl}pty-features/` }
     ],
     logo: '/logo.svg',
     logoDark: '/logo-white.svg',
-    favicon: '/favicon.png',
 };
 
 
 export let navItems: NavItem[] = [
     {
         title: 'Docs',
-        href: '/docs'
+        href: docsUrl
     },
 
 ];
@@ -70,11 +72,8 @@ export const features: Feature[] = [
 ];
 
 export let promoConfig: PromoConfig = {
-    title: 'Build terminal UIs with YAML',
-    description:
-        'BoxMux uses YAML configuration files to define CLI applications with real-time execution.',
-    ctaText: "Documentation",
-    ctaLink: '/docs',
-    lightImage: '/screenshot.png',
-    darkImage: '/screenshot.png'
+    title: 'Get BoxMux',
+    description: 'Signed archives and packages of the newest release, and the notes of every version.',
+    ctaText: 'Downloads',
+    ctaLink: 'https://bahramj.com/products/boxmux/'
 };

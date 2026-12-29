@@ -65,7 +65,7 @@ boxmux hello.yaml --dark
 boxmux hello.yaml --light
 ```
 
-If the file has a mistake, BoxMux does not start. It prints what is wrong, and where, to stderr; see [Troubleshooting](/docs/troubleshooting#configuration-errors).
+If the file has a mistake, BoxMux does not start. It prints what is wrong, and where, to stderr; see [Troubleshooting](troubleshooting.md#configuration-errors).
 
 ### Interactive Menu
 
@@ -175,7 +175,7 @@ A box can show static `content`, the output of a `script`, a menu of `choices`, 
 - `save_in_file: 'output.txt'` writes the output of the box's script to a file (relative to the YAML file) after each run.
 - Scripts run in the directory BoxMux was started from. They get two environment variables: `BOXMUX_BOX` (the box the output goes to) and `BOXMUX_SOCKET` (the control socket of this instance).
 
-Text that fits in a box is centered in it, unless the box sets `content_align: top_left` (see [Padding and Alignment](/docs/configuration#padding-and-alignment)). When it does not fit, `overflow_behavior` decides what happens:
+Text that fits in a box is centered in it, unless the box sets `content_align: top_left` (see [Padding and Alignment](configuration.md#padding-and-alignment)). When it does not fit, `overflow_behavior` decides what happens:
 
 | Value | Behavior |
 |-------|----------|
@@ -284,7 +284,7 @@ app:
               # Title: "nginx (frontend) - us-east-1:443"
 ```
 
-**Learn more**: [Variable System Guide](/docs/variables).
+**Learn more**: [Variable System Guide](variables.md).
 
 ## Tabs and Streams
 
@@ -342,7 +342,7 @@ app:
 
 The `results` box starts with its content. Running Build adds a "Build" tab once the build prints something, running Test adds a "Test" tab next to it, and so on; the box keeps showing what it showed until you click a tab. Each tab is reused when its choice runs again.
 
-**Learn more**: [Stream Architecture](/docs/stream-architecture).
+**Learn more**: [Stream Architecture](stream-architecture.md).
 
 ## Mouse and Keyboard
 
@@ -361,9 +361,9 @@ The `results` box starts with its content. Running Build adds a "Build" tab once
 
 Moved and resized boxes are saved to the YAML file. Start BoxMux with `--lock` to turn moving and resizing off and never write the file.
 
-When a box shows a running terminal program and has the focus, every key except Ctrl+] goes to that program, including Tab, `q` and Ctrl+C. Ctrl+] moves the focus out of the terminal, and the program keeps running; see [Leaving a terminal](/docs/pty-features#leaving-a-terminal).
+When a box shows a running terminal program and has the focus, every key except Ctrl+] goes to that program, including Tab, `q` and Ctrl+C. Ctrl+] moves the focus out of the terminal, and the program keeps running; see [Leaving a terminal](pty-features.md#leaving-a-terminal).
 
-**Learn more**: [Interactive UI](/docs/interactive-ui).
+**Learn more**: [Interactive UI](interactive-ui.md).
 
 ## Building an Interface
 
@@ -423,7 +423,7 @@ app:
 
 ### 3. Add Colors
 
-Colors are optional; without them the theme supplies readable defaults (see [Theme](/docs/styling/theme)). The color names are `default` (the terminal's own color), `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white` and their `bright_` versions (`bright_black` through `bright_white`).
+Colors are optional; without them the theme supplies readable defaults (see [Theme](styling/theme.md)). The color names are `default` (the terminal's own color), `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white` and their `bright_` versions (`bright_black` through `bright_white`).
 
 Colors set on a layout apply to all its boxes; colors set on a box apply to it and the boxes inside it, unless they set their own:
 
@@ -443,7 +443,7 @@ Colors set on a layout apply to all its boxes; colors set on a box apply to it a
       content: 'Styled with the layout colors'
 ```
 
-The settings are `fg_color`, `bg_color`, `border_color`, `title_fg_color`, `title_bg_color`, `menu_fg_color` and `menu_bg_color`, each with `selected_` (focused box), `highlighted_` (box under the mouse pointer), `error_` and `error_selected_` (last run of the shown tab failed) variants where the [configuration reference](/docs/configuration) lists them. `fill: false` leaves a box's background unpainted, so whatever is beneath shows through.
+The settings are `fg_color`, `bg_color`, `border_color`, `title_fg_color`, `title_bg_color`, `menu_fg_color` and `menu_bg_color`, each with `selected_` (focused box), `highlighted_` (box under the mouse pointer), `error_` and `error_selected_` (last run of the shown tab failed) variants where the [configuration reference](configuration.md) lists them. `fill: false` leaves a box's background unpainted, so whatever is beneath shows through.
 
 ## Common Layout Patterns
 
@@ -573,7 +573,7 @@ Choices can open terminals too. Each one opens in its own tab:
 | Hyperlinks (OSC 8) | Yes | Yes | Yes |
 | `refresh_interval` | Yes | Yes | No |
 
-**Learn more**: [PTY Features](/docs/pty-features).
+**Learn more**: [PTY Features](pty-features.md).
 
 ## Charts and Tables
 
@@ -629,7 +629,7 @@ The other `table_config` keys are `sort_column` (a header), `sort_ascending`, `f
 
 A box shows one chart, one table or one plugin component, not several.
 
-**Learn more**: [Data Visualization](/docs/data-visualization).
+**Learn more**: [Data Visualization](data-visualization.md).
 
 ## Plugins
 
@@ -658,7 +658,7 @@ BoxMux loads every plugin when it starts and refuses to start if a library canno
 
 The repository has a working example in `examples/plugins/gauge` (build it with `cargo build --release --manifest-path examples/plugins/gauge/Cargo.toml`) and a layout that uses it, `layouts/plugin_demo.yaml`.
 
-**Learn more**: [Plugin System](/docs/plugin-system).
+**Learn more**: [Plugin System](plugin-system.md).
 
 ## Controlling BoxMux from Scripts
 
@@ -674,7 +674,7 @@ boxmux send_pty_input shell $'ls -la\n'
 
 Scripts started by BoxMux have `BOXMUX_SOCKET` set, so a command in a script or key handler reaches the instance that started it. From another terminal, the per-user default socket is used; pass `--socket NAME` (or set `BOXMUX_SOCKET`) to run several instances side by side.
 
-**Learn more**: [API Reference](/docs/api).
+**Learn more**: [API Reference](api.md).
 
 ## Complete Examples
 
@@ -800,7 +800,7 @@ app:
 
 "Follow" keeps running and adds lines as they arrive; close its tab to stop it.
 
-More complete configurations are on the [Examples](/docs/examples) page and in the `layouts/` directory of the repository.
+More complete configurations are on the [Examples](examples.md) page and in the `layouts/` directory of the repository.
 
 ## Best Practices
 
@@ -963,6 +963,6 @@ script:
 
 ---
 
-For every setting, see the [Configuration Reference](/docs/configuration).
-For the socket commands, see the [API Reference](/docs/api).
-For problems, see [Troubleshooting](/docs/troubleshooting).
+For every setting, see the [Configuration Reference](configuration.md).
+For the socket commands, see the [API Reference](api.md).
+For problems, see [Troubleshooting](troubleshooting.md).

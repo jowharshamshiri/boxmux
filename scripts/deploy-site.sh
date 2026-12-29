@@ -1,8 +1,8 @@
 #!/bin/sh
-# Builds the documentation site in docs/ and publishes it to the gh-pages branch, which
-# GitHub Pages serves at boxmux.com.
+# Builds boxmux.com, the home site in docs/, and publishes it to the gh-pages branch, which
+# GitHub Pages serves. The documentation is a site of its own, at docs.bahramj.com/boxmux.
 #
-# Usage: scripts/deploy-docs.sh [--dry-run]
+# Usage: scripts/deploy-site.sh [--dry-run]
 #   --dry-run  build and commit to a local gh-pages worktree, but do not push.
 set -eu
 
@@ -15,12 +15,12 @@ esac
 
 cd "$(dirname "$0")/.."
 [ -z "$(git status --porcelain docs)" ] || {
-    echo "deploy-docs: docs/ has uncommitted changes" >&2
+    echo "deploy-site: docs/ has uncommitted changes" >&2
     exit 1
 }
 source_commit=$(git rev-parse --short HEAD)
 
-(cd docs && npm ci && npm run build)
+(cd docs && npm ci && npm run build:home)
 
 site=$(mktemp -d)
 trap 'git worktree remove --force "$site" 2>/dev/null; rm -rf "$site"' EXIT
@@ -31,18 +31,18 @@ git worktree add --force "$site" origin/gh-pages
     git checkout --quiet -B gh-pages origin/gh-pages
     # Replace the published files with the new build, keeping the repository metadata.
     find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-    cp -R "$OLDPWD/docs/build/." .
+    cp -R "$OLDPWD/docs/build/home/." .
     touch .nojekyll
     git add -A
     if git diff --cached --quiet; then
-        echo "deploy-docs: the site is unchanged"
+        echo "deploy-site: the site is unchanged"
         exit 0
     fi
-    git commit --quiet -m "Docs from $source_commit"
+    git commit --quiet -m "boxmux.com from $source_commit"
     if $dry_run; then
         echo "dry run: committed to the local gh-pages branch; not pushed"
     else
         git push origin gh-pages
-        echo "deploy-docs: published; once GitHub Pages serves it, check it with scripts/check-docs-site.sh"
+        echo "deploy-site: published; GitHub Pages serves it at https://boxmux.com once it has built it"
     fi
 )

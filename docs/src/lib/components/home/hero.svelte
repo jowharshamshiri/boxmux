@@ -3,7 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import { ChevronRight, Clipboard, Check } from 'lucide-svelte';
-	import { siteConfig } from '$lib/config';
+	import { docsUrl, siteConfig } from '$lib/config';
 	import { toast } from 'svelte-sonner';
 	import type { Release } from '$lib/release';
 
@@ -70,7 +70,7 @@
 
 		<!-- Action Buttons -->
 		<div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-			<Button href="/docs" variant="default">
+			<Button href={docsUrl} variant="default">
 				Get Started
 				<ChevronRight class="size-4" />
 			</Button>

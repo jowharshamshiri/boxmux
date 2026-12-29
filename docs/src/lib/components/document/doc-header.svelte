@@ -8,6 +8,7 @@
 	{#if page.params.slug}
 		<p class="mb-2 text-sm font-semibold capitalize text-primary">
 			{page.params.slug
+				.replace(/\/$/, '')
 				.replace(/-/g, ' ')
 				.replace(/\b\w/g, (char) => char.toUpperCase())
 				.replace('/', ': ')}

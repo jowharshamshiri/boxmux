@@ -29,7 +29,7 @@ app:
           content: 'Debug view'
 ```
 
-Unknown keys are load errors, so a typo is reported instead of silently ignored. The [Configuration Reference](configuration) lists every key.
+Unknown keys are load errors, so a typo is reported instead of silently ignored. The [Configuration Reference](configuration.md) lists every key.
 
 ### Application-level Customization
 
@@ -80,7 +80,7 @@ Settings that are not part of the file are command-line options: `--frame-delay`
   title_position: left
 ```
 
-Positions are percentages of the parent (`"50%"`, up to two decimals) or cell offsets written as quoted numbers (`"12"`). `min_width`, `max_width`, `min_height`, `max_height` and `anchor` limit the size. See [Position Configuration](configuration#position-configuration).
+Positions are percentages of the parent (`"50%"`, up to two decimals) or cell offsets written as quoted numbers (`"12"`). `min_width`, `max_width`, `min_height`, `max_height` and `anchor` limit the size. See [Position Configuration](configuration.md#position-configuration).
 
 ### Advanced Box Styling
 
@@ -117,7 +117,7 @@ Positions are percentages of the parent (`"50%"`, up to two decimals) or cell of
   content: 'Tab moves here'
 ```
 
-Every color setting is optional. Without them, the automatic light or dark theme gives readable colors. See [Visual Themes](styling/theme).
+Every color setting is optional. Without them, the automatic light or dark theme gives readable colors. See [Visual Themes](styling/theme.md).
 
 ## Content Types & Behavior
 
@@ -199,7 +199,7 @@ Up and Down move the selection, and Enter or a click runs the selected choice. E
   script: ['bash']
 ```
 
-The terminal fills the inside of the border and resizes with the box. While the box has focus, every key except Ctrl+] goes to the program, Tab included; Ctrl+] takes the focus out of the terminal (see [Leaving a terminal](/docs/pty-features#leaving-a-terminal)). When the program ends, the border turns yellow (or shows the error colors if it failed).
+The terminal fills the inside of the border and resizes with the box. While the box has focus, every key except Ctrl+] goes to the program, Tab included; Ctrl+] takes the focus out of the terminal (see [Leaving a terminal](pty-features.md#leaving-a-terminal)). When the program ends, the border turns yellow (or shows the error colors if it failed).
 
 ## Layout Management
 
@@ -291,7 +291,7 @@ app:
             - 'curl -s ${API_ENDPOINT:http://localhost:8080}/status'
 ```
 
-`${NAME}` is looked up on the box, enclosing boxes, the layout, the app and then the environment. `${NAME:default}` gives a fallback. See the [Variable System Guide](variables).
+`${NAME}` is looked up on the box, enclosing boxes, the layout, the app and then the environment. `${NAME:default}` gives a fallback. See the [Variable System Guide](variables.md).
 
 ### Data Visualization
 
@@ -322,7 +322,7 @@ app:
     Fri,71
 ```
 
-Without `table_data` or `chart_data`, the box's script output is the data. Chart types are `bar`, `line`, `histogram`, `pie` and `scatter`. See [Data Visualization](data-visualization).
+Without `table_data` or `chart_data`, the box's script output is the data. Chart types are `bar`, `line`, `histogram`, `pie` and `scatter`. See [Data Visualization](data-visualization.md).
 
 ### Content Overflow Handling
 
@@ -456,4 +456,4 @@ app:
               - {label: CPU, value: 42}
 ```
 
-boxmux refuses to start when a plugin is missing or a box names a component no plugin offers. See [Plugin System](plugin-system).
+boxmux refuses to start when a plugin is missing or a box names a component no plugin offers. See [Plugin System](plugin-system.md).

@@ -84,10 +84,10 @@ log of the file: what the driver appends is added, and the box keeps to the newe
 the reader is at the bottom. Until the driver has written a file, its box says it is waiting
 for it. Write a file whole (to a temporary name, then `mv`) when a half-written file would
 mislead the reader; the box shows the file that the `mv` puts in place. See
-[File Boxes](/docs/configuration#file-boxes).
+[File Boxes](configuration.md#file-boxes).
 
 `${PANEL_STATE}` is substituted by BoxMux when it loads the file, from the environment
-`start.sh` exports (see [Variables](/docs/variables)). Boxes sent over the socket are not
+`start.sh` exports (see [Variables](variables.md)). Boxes sent over the socket are not
 substituted: give their `file` as a full path. In scripts, write `$PANEL_DIR` without braces:
 BoxMux leaves it as written, and the shell resolves it when the script runs.
 
@@ -125,7 +125,7 @@ its items in one file, a line per item, and `render` in `driver.sh` turns them i
 each marked by kind: `✔` asks for approval, `▶` runs a terminal step, `ℹ` shows details.
 An entry can carry colors of its own as well, such as `"fg_color":"bright_red"` with
 `"selected_bg_color":"bright_red"` for what is urgent, and the replacement sets them as it sets
-the label (see [Choice Colors](/docs/configuration#choice-colors)).
+the label (see [Choice Colors](configuration.md#choice-colors)).
 Keep each entry's text short and put the long text in a details box.
 
 The replacement keeps the person's place: the selection stays on the entry with the same `id`,
@@ -225,7 +225,7 @@ outside the window, cancels, and so does the answer named by `cancel`.
 details as the text, its options, then **✖ Cancel**. `buttons.sh press <id>` reports the item and
 `BOXMUX_OPTION` to the driver, so one confirmation can offer several actions, such as **Deploy
 to staging** and **Deploy to production**, and the report names the one chosen. Left out,
-`options` are **Yes** and **Cancel**. See [Confirmation](/docs/configuration#confirmation).
+`options` are **Yes** and **Cancel**. See [Confirmation](configuration.md#confirmation).
 
 The window stays open while the driver replaces the menu, as long as the new menu has the same
 choice asking the same question; otherwise it closes, and nothing runs.
@@ -270,7 +270,7 @@ layout whether the layout is shown before or after the spawn. Replacing `term_bo
 step removes the previous step's terminal tab.
 While the terminal has the focus every key goes to the program, Tab included, except Ctrl+],
 which moves the focus to the Back entry; a click on it works too. See
-[Leaving a terminal](/docs/pty-features#leaving-a-terminal).
+[Leaving a terminal](pty-features.md#leaving-a-terminal).
 
 Keep this for steps that need the person. A command whose result is only text should not be
 a terminal step: have the driver run it and write what the result means into the log or the
@@ -309,7 +309,7 @@ its text on the row under its border, as `panel.yaml` does:
 ```
 
 A layout's `content_align` and `padding` are the defaults of its boxes; a box can set its own.
-See [Padding and Alignment](/docs/configuration#padding-and-alignment). Keep menu entries short,
+See [Padding and Alignment](configuration.md#padding-and-alignment). Keep menu entries short,
 and use `overflow_behavior: wrap` on menus and details so that nothing is cut off at the right
 edge.
 
@@ -326,8 +326,8 @@ edge.
 
 ## See also
 
-- [API Reference](/docs/api): `replace_box`, `switch_active_layout`, `spawn_pty_process` and
+- [API Reference](api.md): `replace_box`, `switch_active_layout`, `spawn_pty_process` and
   the environment of scripts
-- [Configuration Reference](/docs/configuration): `file`, `follow`, `choices`, `confirm`,
+- [Configuration Reference](configuration.md): `file`, `follow`, `choices`, `confirm`,
   `output`, `redirect_output`
-- [PTY Features](/docs/pty-features): terminals in boxes
+- [PTY Features](pty-features.md): terminals in boxes

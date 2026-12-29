@@ -68,6 +68,13 @@ export function slugFromPath(path: string) {
 	return path.replace('/src/content/', '').replace('.md', '');
 }
 
+/** Each page of the content: its path without `.md`, a folder's index.md being the folder's page, and '' the first. */
+export function slugs(): string[] {
+	return Object.keys(import.meta.glob('/src/content/**/*.md')).map((path) =>
+		slugFromPath(path).replace(/(^|\/)index$/, '')
+	);
+}
+
 export async function getDoc(slug: string) {
 	const modules = import.meta.glob(`/src/content/**/*.md`);
 	const match = findMatch(slug, modules);

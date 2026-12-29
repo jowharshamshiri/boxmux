@@ -6,11 +6,12 @@
 	let { ref = $bindable(null), ...restProps }: ComponentProps<typeof Sidebar.Root> = $props();
 	import { docsNavigation } from '$lib/components/doc-navigation.svelte';
 	import { page } from '$app/state';
+	import { version as builtVersion } from '$app/environment';
 	import SocialMedia from './social-media.svelte';
 
 	const path = $derived(page.url.pathname);
-	// Read from the release manifest when the site was built (routes/+layout.ts).
-	const version = $derived(page.data.release?.version ?? 'No release yet');
+	// The version the pages describe: the one of the commit they were built from.
+	const version = builtVersion;
 </script>
 
 <Sidebar.Root bind:ref {...restProps}>
@@ -19,7 +20,7 @@
 			<Sidebar.MenuItem>
 				<Sidebar.MenuButton size="lg">
 					{#snippet child({ props })}
-						<a href="/" {...props}>
+						<a href="https://boxmux.com/" {...props}>
 							<div
 								class="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"
 							>
@@ -38,7 +39,7 @@
 	<Sidebar.Content>
 		<Sidebar.Group>
 			<Sidebar.Menu>
-				{#each docsNavigation.docNav.filter(item => !item.disabled) as groupItem (groupItem.title)}
+				{#each docsNavigation.docNav.filter((item) => !item.disabled) as groupItem (groupItem.title)}
 					<Sidebar.MenuItem>
 						<Sidebar.MenuButton class="font-medium" isActive={path === groupItem.href}>
 							{#snippet child({ props })}
@@ -49,9 +50,12 @@
 						</Sidebar.MenuButton>
 						{#if groupItem.items?.length}
 							<Sidebar.MenuSub>
-								{#each groupItem.items.filter(item => !item.disabled) as item (item.title)}
+								{#each groupItem.items.filter((item) => !item.disabled) as item (item.title)}
 									<Sidebar.MenuSubItem>
-										<Sidebar.MenuSubButton isActive={path === item.href}>
+										<Sidebar.MenuSubButton
+											class="h-auto min-h-7 py-1"
+											isActive={path === item.href}
+										>
 											{#snippet child({ props })}
 												<a href={item.href} {...props}>{item.title}</a>
 											{/snippet}
