@@ -262,7 +262,6 @@ impl LiveBoxMux {
     /// Gives the terminal `cols` x `rows` cells, as a terminal window or pane resized by its
     /// user does: the PTY reports the new size to boxmux, and the screen keeps what it shows as
     /// a terminal does (see [`Screen::resize`]).
-    #[cfg(unix)]
     fn resize(&mut self, cols: u16, rows: u16) {
         // What boxmux wrote before the resize is drawn at the old size.
         self.pump(Duration::from_millis(30));
@@ -1584,7 +1583,6 @@ impl Screen {
     /// rows are cut or padded with blanks on the right; a shorter screen loses the blank rows
     /// below the cursor first, then its top rows, so the cursor's row stays in view; a taller
     /// one gains blank rows at the bottom. A wide cluster the new right edge cuts is blanked.
-    #[cfg(unix)]
     fn resize(&mut self, width: usize, height: usize) {
         for y in 0..self.cells.len() {
             let cut = width < self.width && self.cells[y][width].is_empty();
@@ -1635,7 +1633,6 @@ impl Screen {
     }
 
     /// The text of cells `from..=to` of row `y`.
-    #[cfg(unix)]
     fn span(&self, y: usize, from: usize, to: usize) -> String {
         self.cells[y][from..=to].concat()
     }
