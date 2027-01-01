@@ -193,15 +193,20 @@ positions past column or row 223; such events are not sent. The SGR format names
 button and has no position limit.
 
 Otherwise the mouse works as for any box: a click on an unfocused terminal box focuses it,
-the top border moves the box, the corner resizes it, and the wheel scrolls the box's
-content.
+the top border moves the box, the corner resizes it, the wheel scrolls the box's content, and a
+drag selects text and copies it.
+
+To select over a program that uses the mouse, hold Alt (Option on a Mac) and drag: a left drag
+with Alt held selects and is not reported, while a click with Alt held is reported once the
+button comes up. Or take the focus out of the terminal with Ctrl+] and drag. See
+[Selecting and copying text](interactive-ui.md#selecting-and-copying-text).
 
 ## The screen
 
 The tab shows the program's scrollback followed by its screen, or only the screen while the
 program uses the alternate screen (as full-screen programs do). The scrollback keeps up to
 10,000 lines. Whenever the screen changes and the tab is visible, the box scrolls to the
-bottom. While the program does not use the mouse, the wheel and the scrollbar scroll back
+bottom, unless text in it is selected. While the program does not use the mouse, the wheel and the scrollbar scroll back
 through earlier output.
 
 The program's cursor is drawn as a cell in reverse video, unless the program hid it

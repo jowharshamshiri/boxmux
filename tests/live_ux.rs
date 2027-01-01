@@ -3136,6 +3136,61 @@ app:
     }
 }
 
+/// A line longer than either width its terminal box has in the tests here.
+const LONG_LINE: &str = "By your words no message asks an author to change a licence any more, so the other thirteen go as you read them.";
+
+/// A terminal box as wide as the screen, whose program prints [`LONG_LINE`] and waits, in a
+/// terminal 48 columns wide.
+fn long_line_in_a_narrow_terminal(fixture: &Fixture) -> LiveBoxMux {
+    let wait = if cfg!(windows) {
+        "Start-Sleep 600"
+    } else {
+        "sleep 600"
+    };
+    let config = fixture.write_config(&format!(
+        r#"
+app:
+  layouts:
+    - id: main
+      root: true
+      children:
+        - id: term
+          title: Terminal
+          position: {{x1: "0%", y1: "0%", x2: "100%", y2: "100%"}}
+          tab_order: 1
+          execution_mode: Pty
+          script: ["echo '{LONG_LINE}'; {wait}"]
+"#
+    ));
+    LiveBoxMux::spawn_in(fixture, &config, &[], Screen::new(48, 20))
+}
+
+/// The rows of [`LONG_LINE`] wrapped at `width` columns that the top of `screen` does not show
+/// inside its border.
+fn rows_missing_at(screen: &Screen, width: usize) -> Vec<String> {
+    LONG_LINE
+        .as_bytes()
+        .chunks(width)
+        .enumerate()
+        .map(|(row, text)| (row, String::from_utf8(text.to_vec()).unwrap()))
+        .filter(|(row, text)| screen.span(row + 1, 1, width).trim_end() != text.trim_end())
+        .map(|(row, text)| format!("row {} is not {text:?}", row + 1))
+        .collect()
+}
+
+#[test]
+fn text_a_program_printed_in_a_narrow_terminal_fills_it_when_it_is_widened() {
+    let fixture = Fixture::new();
+    let mut app = long_line_in_a_narrow_terminal(&fixture);
+    app.wait_for_screen("the line at 46 columns", |s| rows_missing_at(s, 46));
+    for width in [74, 30, 100] {
+        app.resize(width, 20);
+        app.wait_for_screen("the line at the new width", |s| {
+            rows_missing_at(s, usize::from(width) - 2)
+        });
+    }
+}
+
 /// Copying to the clipboard through the terminal, with OSC 52 (`ESC ] 52 ; c ; <base64> ST`),
 /// read from the bytes BoxMux writes to it. Unix only, for the reason [`hyperlinks`] gives: on
 /// Windows the test would read ConPTY's output rather than boxmux's.
@@ -3250,5 +3305,22 @@ app:
             "\x1b]52;c;ZnJvbSBhIHByb2dyYW06IGjDqWxsbyDml6XmnKw=\x1b\\",
         );
         app.wait_for_text("term copied \"from a program: héllo 日本\"");
+    }
+
+    #[test]
+    fn a_drag_over_a_wrapped_line_writes_it_to_the_clipboard_as_one_line() {
+        let fixture = Fixture::new();
+        let mut app = long_line_in_a_narrow_terminal(&fixture);
+        app.wait_for_screen("the line at 46 columns", |s| rows_missing_at(s, 46));
+        let before = app.raw.len();
+        app.press(1, 1);
+        app.drag_to(20, 2);
+        app.drag_to(40, 3);
+        app.release(40, 3);
+        wait_for_copy(
+            &mut app,
+            before,
+            "\x1b]52;c;QnkgeW91ciB3b3JkcyBubyBtZXNzYWdlIGFza3MgYW4gYXV0aG9yIHRvIGNoYW5nZSBhIGxpY2VuY2UgYW55IG1vcmUsIHNvIHRoZSBvdGhlciB0aGlydGVlbiBnbyBhcyB5b3UgcmVhZCB0aGVtLg==\x1b\\",
+        );
     }
 }

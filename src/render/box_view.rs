@@ -4,12 +4,14 @@
 
 use super::screen::{ScreenBuffer, Style};
 use super::scrollbar::{Scrollbar, ScrollbarHit};
-use super::styled::{styled_glyphs, width_of, wrap, StyledGlyph};
+use super::selection::{self, spot, LaidRow, LineEnds, Span, Spot};
+use super::styled::{styled_glyphs, width_of, wrap_at, StyledGlyph};
 use super::tab_bar::{TabBar, TabHit, TabSpec, TabStyles};
 use super::theme::BoxStyle;
 use crate::model::appearance::{ContentAlign, Overflow, Sides, TitlePosition};
 use crate::model::bounds::Bounds;
 use crate::model::choice::Choice;
+use crate::terminal::RowOrigin;
 
 /// What a box's content area shows.
 pub enum Content<'a> {
@@ -20,8 +22,9 @@ pub enum Content<'a> {
     Generated(Vec<String>),
     /// A choice menu; `selected` is the entry Enter activates.
     Menu(&'a [Choice]),
-    /// The screen of a terminal program, filling the whole inside of the border.
-    Terminal(&'a [String]),
+    /// The screen of a terminal program, filling the whole inside of the border, and where each
+    /// of its rows is in the terminal's text.
+    Terminal(&'a [String], &'a [RowOrigin]),
     Nothing,
 }
 
@@ -61,6 +64,8 @@ pub enum BoxHit {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Text,
+    /// Text BoxMux drew itself: a chart, a table, a plugin's output.
+    Generated,
     Menu,
     Terminal,
 }
@@ -72,6 +77,8 @@ struct Row {
     x: usize,
     chars: Vec<StyledGlyph>,
     choice: Option<usize>,
+    /// The row of the content it is, scrolled or not.
+    laid: usize,
 }
 
 /// The content area of a box and how its content is scrolled.
@@ -84,16 +91,97 @@ pub struct Body {
     pub content_height: usize,
     pub offset_x: usize,
     pub offset_y: usize,
-    /// For each row of content (scrolled or not), the menu entry it belongs to.
-    choice_rows: Vec<Option<usize>>,
+    /// Every row of content, scrolled or not.
+    laid: Vec<LaidRow>,
+    /// For a menu, the columns each entry's text takes, without what the menu adds to it.
+    entry_widths: Vec<usize>,
 }
 
 impl Body {
     /// The rows of content, as a range, that show menu entry `choice`.
     pub fn rows_of_choice(&self, choice: usize) -> Option<std::ops::Range<usize>> {
-        let first = self.choice_rows.iter().position(|c| *c == Some(choice))?;
-        let last = self.choice_rows.iter().rposition(|c| *c == Some(choice))?;
+        let first = self
+            .laid
+            .iter()
+            .position(|row| row.choice == Some(choice))?;
+        let last = self
+            .laid
+            .iter()
+            .rposition(|row| row.choice == Some(choice))?;
         Some(first..last + 1)
+    }
+
+    /// Where the text at the top of the area is, and the rows of content there are.
+    pub fn reading(&self) -> Option<(Spot, usize)> {
+        let first = self.rows.first()?;
+        Some((self.laid[first.laid].at, self.laid.len()))
+    }
+
+    /// The offset that shows `place` of the text at the top of the area, as near as it goes.
+    pub fn offset_showing(&self, place: Spot) -> usize {
+        let after = self.laid.partition_point(|row| row.at <= place);
+        after.saturating_sub(1).min(self.max_offset_y())
+    }
+
+    /// The character of the text nearest to the screen's cell (`x`, `y`): the one there, the
+    /// empty span at the end of a row the cell is past, or at the start or the end of the text in
+    /// view when the cell is above or below it. `None` when the box shows no text.
+    pub fn span_near(&self, x: usize, y: usize) -> Option<Span> {
+        let first = self.rows.first()?;
+        let last = self.rows.last()?;
+        if y < first.y {
+            let start = self.laid[first.laid].at;
+            return Some(start..start);
+        }
+        let row = self.rows.iter().find(|row| row.y == y).unwrap_or(last);
+        let laid = &self.laid[row.laid];
+        let column = if y > last.y {
+            usize::MAX
+        } else {
+            (x + self.offset_x).saturating_sub(row.x)
+        };
+        Some(self.within_entry(laid.span_at(column)))
+    }
+
+    /// `span` without what a menu adds after an entry's text.
+    fn within_entry(&self, span: Span) -> Span {
+        let limit = |at: Spot| match self.entry_widths.get(at.line) {
+            Some(&width) => spot(at.line, at.offset.min(width)),
+            None => at,
+        };
+        limit(span.start)..limit(span.end)
+    }
+
+    /// The word, or the character that ends words, at `span`.
+    pub fn word_at(&self, span: &Span) -> Span {
+        selection::word_at(&self.laid, span)
+    }
+
+    /// The line at `span`, over all the rows it is wrapped in.
+    pub fn line_at(&self, span: &Span) -> Span {
+        selection::line_at(&self.laid, span)
+    }
+
+    /// The text of `span`, as it was written.
+    pub fn text_of(&self, span: &Span) -> String {
+        let ends = match self.kind {
+            Kind::Text | Kind::Menu => LineEnds::AsWritten,
+            Kind::Generated | Kind::Terminal => LineEnds::Filled,
+        };
+        selection::text_of(&self.laid, span, ends)
+    }
+
+    /// All of the text, without the blank rows a terminal ends with.
+    pub fn whole_text(&self) -> String {
+        let (Some(first), Some(last)) = (self.laid.first(), self.laid.last()) else {
+            return String::new();
+        };
+        let end = spot(last.at.line, usize::MAX);
+        let text = self.text_of(&(first.at..end));
+        match self.kind {
+            Kind::Terminal => text.trim_end_matches('\n').to_string(),
+            _ => text,
+        }
     }
 
     pub fn max_offset_x(&self) -> usize {
@@ -134,6 +222,8 @@ pub struct BoxView {
     pub body: Option<Body>,
     pub vertical_scrollbar: Option<Scrollbar>,
     pub horizontal_scrollbar: Option<Scrollbar>,
+    /// The text drawn as selected.
+    pub selection: Option<Span>,
     resizable: bool,
 }
 
@@ -237,6 +327,7 @@ impl BoxView {
             body: None,
             vertical_scrollbar: None,
             horizontal_scrollbar: None,
+            selection: None,
             resizable: spec.resizable && has_border,
         };
         if let Some(inner) = inner {
@@ -274,9 +365,10 @@ impl BoxView {
         let style = self.style;
         let (kind, area) = match spec.content {
             Content::Nothing => return,
-            Content::Terminal(_) => (Kind::Terminal, Some(inner)),
+            Content::Terminal(..) => (Kind::Terminal, Some(inner)),
             Content::Menu(_) => (Kind::Menu, inner.inset(style.padding)),
-            Content::Text(_) | Content::Generated(_) => (Kind::Text, inner.inset(style.padding)),
+            Content::Text(_) => (Kind::Text, inner.inset(style.padding)),
+            Content::Generated(_) => (Kind::Generated, inner.inset(style.padding)),
         };
         let Some(area) = area else {
             return;
@@ -292,7 +384,7 @@ impl BoxView {
         // label, not under the marker.
         let entries: Vec<(Vec<StyledGlyph>, Vec<StyledGlyph>, Option<usize>)> = match &spec.content
         {
-            Content::Text(lines) | Content::Terminal(lines) => lines
+            Content::Text(lines) | Content::Terminal(lines, _) => lines
                 .iter()
                 .map(|line| (Vec::new(), styled_glyphs(line, style.body), None))
                 .collect(),
@@ -318,13 +410,24 @@ impl BoxView {
                 .collect(),
             Content::Nothing => unreachable!("handled above"),
         };
-        let lines: Vec<(Vec<StyledGlyph>, Option<usize>)> = if overflow == Overflow::Wrap {
+        let entry_widths: Vec<usize> = match &spec.content {
+            Content::Menu(choices) => choices
+                .iter()
+                .map(|choice| {
+                    let label = choice.content.as_deref().unwrap_or(&choice.id);
+                    width_of(&styled_glyphs(label, style.body))
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let lines: Vec<LaidRow> = if overflow == Overflow::Wrap {
             entries
                 .into_iter()
-                .flat_map(|(prefix, body, choice)| {
+                .enumerate()
+                .flat_map(|(line, (prefix, body, choice))| {
                     let indent = width_of(&prefix);
-                    let rows = wrap(&body, area.width().saturating_sub(indent).max(1));
-                    rows.into_iter().enumerate().map(move |(i, row)| {
+                    let rows = wrap_at(&body, area.width().saturating_sub(indent).max(1));
+                    rows.into_iter().enumerate().map(move |(i, (from, row))| {
                         let lead = if i == 0 {
                             prefix.clone()
                         } else {
@@ -333,21 +436,46 @@ impl BoxView {
                                 .map(|c| StyledGlyph::from_char(' ', c.style))
                                 .collect()
                         };
-                        ([lead, row].concat(), choice)
+                        LaidRow {
+                            glyphs: [lead, row].concat(),
+                            lead: indent,
+                            at: spot(line, from),
+                            choice,
+                        }
                     })
                 })
                 .collect()
         } else {
+            let origin = |row: usize| match spec.content {
+                Content::Terminal(_, origins) => origins[row],
+                _ => spot(row, 0),
+            };
             entries
                 .into_iter()
-                .map(|(prefix, body, choice)| ([prefix, body].concat(), choice))
+                .enumerate()
+                .map(|(row, (prefix, mut body, choice))| {
+                    let at = origin(row);
+                    if let Content::Terminal(_, origins) = spec.content {
+                        // The cell a two-column character left empty at the end of a wrapped
+                        // row is no part of the line.
+                        if let Some(next) = origins.get(row + 1).filter(|n| n.line == at.line) {
+                            body = window(&body, 0, next.offset - at.offset);
+                        }
+                    }
+                    LaidRow {
+                        lead: width_of(&prefix),
+                        glyphs: [prefix, body].concat(),
+                        at,
+                        choice,
+                    }
+                })
                 .collect()
         };
 
         let content_height = lines.len();
         let content_width = lines
             .iter()
-            .map(|(chars, _)| width_of(chars))
+            .map(|row| width_of(&row.glyphs))
             .max()
             .unwrap_or(0);
         let mut body = Body {
@@ -358,7 +486,8 @@ impl BoxView {
             content_height,
             offset_x: 0,
             offset_y: 0,
-            choice_rows: lines.iter().map(|(_, choice)| *choice).collect(),
+            laid: lines,
+            entry_widths,
         };
         if overflow != Overflow::Truncate {
             body.offset_y = offset_for_percent(spec.vertical_scroll, body.max_offset_y());
@@ -380,23 +509,25 @@ impl BoxView {
             (0, 0)
         };
 
-        for (i, (chars, choice)) in lines
+        for (i, row) in body
+            .laid
             .iter()
             .skip(body.offset_y)
             .take(area.height() - pad_y)
             .enumerate()
         {
             let visible = match overflow {
-                Overflow::Truncate => truncate(chars, area.width()),
+                Overflow::Truncate => truncate(&row.glyphs, area.width()),
                 Overflow::Scroll | Overflow::Wrap => {
-                    window(chars, body.offset_x, area.width() - pad_x)
+                    window(&row.glyphs, body.offset_x, area.width() - pad_x)
                 }
             };
             body.rows.push(Row {
                 y: area.top() + pad_y + i,
                 x: area.left() + pad_x,
                 chars: visible,
-                choice: *choice,
+                choice: row.choice,
+                laid: body.offset_y + i,
             });
         }
 
@@ -503,8 +634,26 @@ impl BoxView {
             for row in &body.rows {
                 let mut x = row.x;
                 let hovered = matches!(hover, Some(BoxHit::Choice(c)) if Some(c) == row.choice);
+                let laid = &body.laid[row.laid];
+                let mut column = body.offset_x;
                 for c in &row.chars {
-                    let char_style = if hovered { style.menu_hovered } else { c.style };
+                    let selected = self.selection.as_ref().is_some_and(|selection| {
+                        let at = column.checked_sub(laid.lead);
+                        at.is_some_and(|at| {
+                            selection.contains(&spot(laid.at.line, laid.at.offset + at))
+                        })
+                    });
+                    column += c.width();
+                    let char_style = if selected {
+                        let mut marked = super::theme::palette().selection;
+                        marked.attrs = c.style.attrs;
+                        marked.attrs.remove(super::screen::Attrs::REVERSE);
+                        marked
+                    } else if hovered {
+                        style.menu_hovered
+                    } else {
+                        c.style
+                    };
                     x += buffer.put(
                         x,
                         row.y,
@@ -889,7 +1038,7 @@ mod tests {
         let v = view(
             Bounds::new(0, 0, 9, 3),
             Overflow::Wrap,
-            Content::Terminal(&screen),
+            Content::Terminal(&screen, &[spot(0, 0), spot(1, 0)]),
             (0.0, 0.0),
         );
         let body = v.body.as_ref().unwrap();
@@ -1192,7 +1341,7 @@ mod tests {
             },
             ContentAlign::Center,
             Header::None,
-            Content::Terminal(&screen),
+            Content::Terminal(&screen, &[spot(0, 0), spot(1, 0)]),
         );
         assert_eq!(v.body.as_ref().unwrap().area, Bounds::new(1, 1, 8, 2));
         assert_eq!(render(&v, 10, 4)[1], "│$ ls    │");

@@ -2832,3 +2832,515 @@ fn a_terminal_scrolled_up_keeps_the_text_at_its_top_in_place_over_a_resize() {
     }
     r.handle(mouse(MouseEventKind::Up(MouseButton::Left), 31, 9));
 }
+
+/// Two text boxes side by side, a menu under them, and room for the notice at the bottom.
+const TEXTS: &str = r#"
+app:
+  layouts:
+    - id: main
+      root: true
+      children:
+        - id: text
+          title: Text
+          position: {x1: "0", y1: "0", x2: "23", y2: "9"}
+          tab_order: 1
+          overflow_behavior: wrap
+          content_align: top_left
+          content: TEXT
+        - id: long
+          title: Long
+          position: {x1: "30", y1: "0", x2: "59", y2: "9"}
+          tab_order: 2
+          content_align: top_left
+          content: LONG
+        - id: menu
+          title: Menu
+          position: {x1: "0", y1: "10", x2: "23", y2: "16"}
+          tab_order: 3
+          overflow_behavior: wrap
+          choices:
+            - id: first
+              content: First entry of a menu that wraps
+              script: ["echo ran-first"]
+            - id: second
+              content: Second
+              script: ["echo ran-second"]
+"#;
+
+fn texts() -> Runtime<MemoryDisplay> {
+    let text = [
+        "alpha beta gamma delta epsilon",
+        "",
+        "see /usr/local/share/a.txt now",
+        "a \u{1b}]8;;https://e.com\u{1b}\\linked word\u{1b}]8;;\u{1b}\\ here",
+        "end",
+    ];
+    let long: Vec<String> = (1..=40).map(|n| format!("line {n}")).collect();
+    let quoted = |text: String| serde_json::to_string(&text).unwrap();
+    let yaml = TEXTS
+        .replace("TEXT", &quoted(text.join("\n")))
+        .replace("LONG", &quoted(long.join("\n")));
+    runtime(&yaml, 70, 20)
+}
+
+fn press_at(r: &mut Runtime<MemoryDisplay>, (x, y): (u16, u16)) {
+    r.handle(mouse(MouseEventKind::Down(MouseButton::Left), x, y));
+}
+
+fn drag_to(r: &mut Runtime<MemoryDisplay>, (x, y): (u16, u16)) {
+    r.handle(mouse(MouseEventKind::Drag(MouseButton::Left), x, y));
+}
+
+fn release_at(r: &mut Runtime<MemoryDisplay>, (x, y): (u16, u16)) {
+    r.handle(mouse(MouseEventKind::Up(MouseButton::Left), x, y));
+    r.render();
+}
+
+/// Drags from the first cell of `from` on screen to the last of `to`, and returns what the
+/// release copied.
+fn select(r: &mut Runtime<MemoryDisplay>, from: &str, to: &str) -> Option<String> {
+    r.display.clipboard = None;
+    let start = find(r, from);
+    let (x, y) = find(r, to);
+    let end = (x + to.chars().count() as u16 - 1, y);
+    press_at(r, start);
+    drag_to(r, end);
+    release_at(r, end);
+    r.display.clipboard.clone()
+}
+
+/// The text drawn as selected, row by row.
+fn highlighted(r: &Runtime<MemoryDisplay>) -> Vec<String> {
+    let frame = r.display.frame.as_ref().unwrap();
+    let selected = crate::render::theme::palette().selection.bg;
+    (0..frame.height)
+        .map(|y| {
+            (0..frame.width)
+                .filter_map(|x| frame.get(x, y))
+                .filter(|cell| cell.style.bg == selected && !cell.is_continuation())
+                .map(|cell| cell.glyph.to_string())
+                .collect::<String>()
+        })
+        .filter(|row| !row.is_empty())
+        .collect()
+}
+
+#[test]
+fn a_drag_over_text_selects_it_and_the_release_copies_it_as_it_was_written() {
+    let mut r = texts();
+    // Over a wrap and a line break, an empty line among them, and back to front.
+    let copied = select(&mut r, "beta", "see");
+    assert_eq!(copied.as_deref(), Some("beta gamma delta epsilon\n\nsee"));
+    assert!(screen_contains(&r, "copied 3 lines"), "the notice says so");
+    assert_eq!(
+        highlighted(&r).concat().replace(' ', ""),
+        "betagammadeltaepsilonsee"
+    );
+    let (start, end) = (find(&r, "epsilon"), find(&r, "gamma"));
+    press_at(&mut r, start);
+    drag_to(&mut r, end);
+    release_at(&mut r, end);
+    assert_eq!(r.display.clipboard.as_deref(), Some("gamma delta e"));
+    // A plain click copies nothing and ends the selection.
+    r.display.clipboard = None;
+    click(&mut r, end);
+    assert_eq!(
+        (r.display.clipboard.as_deref(), highlighted(&r)),
+        (None, vec![])
+    );
+}
+
+#[test]
+fn a_drag_over_a_link_selects_its_text() {
+    let mut r = texts();
+    assert_eq!(
+        select(&mut r, "linked", "word").as_deref(),
+        Some("linked word")
+    );
+}
+
+#[test]
+fn a_drag_stays_in_the_box_it_began_in() {
+    let mut r = texts();
+    let start = find(&r, "end");
+    press_at(&mut r, start);
+    drag_to(&mut r, (45, 4));
+    release_at(&mut r, (45, 4));
+    let copied = r.display.clipboard.clone().unwrap();
+    assert!(!copied.contains("line"), "{copied:?}");
+}
+
+#[test]
+fn a_drag_from_a_menu_entry_selects_its_text_and_runs_nothing() {
+    let mut r = texts();
+    let copied = select(&mut r, "First", "wraps");
+    assert_eq!(copied.as_deref(), Some("First entry of a menu that wraps"));
+    let started = |r: &Runtime<MemoryDisplay>| r.executor.runs().count();
+    assert_eq!(started(&r), 0, "no entry ran");
+    // Let go outside of the entry, nothing runs either.
+    let at = find(&r, "Second");
+    press_at(&mut r, at);
+    drag_to(&mut r, (at.0, at.1 - 1));
+    release_at(&mut r, (at.0, at.1 - 1));
+    assert_eq!(started(&r), 0);
+}
+
+#[test]
+fn a_menu_entry_runs_as_the_button_comes_up_on_it_also_after_a_slip_of_one_column() {
+    for slip in [0, 1] {
+        let mut r = texts();
+        let at = find(&r, "Second");
+        press_at(&mut r, at);
+        assert_eq!(r.executor.runs().count(), 0, "not on the press");
+        drag_to(&mut r, (at.0 + slip, at.1));
+        release_at(&mut r, (at.0 + slip, at.1));
+        assert_eq!(r.executor.runs().count(), 1, "slipped {slip}");
+        assert_eq!(r.display.clipboard, None);
+    }
+}
+
+#[test]
+fn double_and_triple_clicks_select_a_word_and_a_whole_line_and_a_drag_goes_on_by_them() {
+    let mut r = texts();
+    let at = find(&r, "local");
+    click(&mut r, at);
+    click(&mut r, at);
+    assert_eq!(
+        r.display.clipboard.as_deref(),
+        Some("/usr/local/share/a.txt")
+    );
+    click(&mut r, at);
+    let line = "see /usr/local/share/a.txt now";
+    assert_eq!(r.display.clipboard.as_deref(), Some(line));
+    // The fourth is a click again.
+    click(&mut r, at);
+    assert_eq!(highlighted(&r), Vec::<String>::new());
+
+    let mut r = texts();
+    let (from, to) = (find(&r, "beta"), find(&r, "amma"));
+    click(&mut r, from);
+    press_at(&mut r, from);
+    drag_to(&mut r, to);
+    release_at(&mut r, to);
+    assert_eq!(r.display.clipboard.as_deref(), Some("beta gamma"));
+}
+
+#[test]
+fn a_shift_click_extends_the_selection() {
+    let mut r = texts();
+    select(&mut r, "beta", "beta");
+    let (x, y) = find(&r, "delta");
+    for kind in [
+        MouseEventKind::Down(MouseButton::Left),
+        MouseEventKind::Up(MouseButton::Left),
+    ] {
+        r.handle(Event::Input(TermEvent::Mouse(MouseEvent {
+            kind,
+            column: x + 4,
+            row: y,
+            modifiers: KeyModifiers::SHIFT,
+        })));
+    }
+    assert_eq!(r.display.clipboard.as_deref(), Some("beta gamma delta"));
+}
+
+#[test]
+fn a_drag_past_the_edge_scrolls_the_box_and_selects_on() {
+    let mut r = texts();
+    let start = find(&r, "line 3");
+    press_at(&mut r, start);
+    drag_to(&mut r, (start.0, 12));
+    let mut now = Instant::now();
+    // The pointer stays where it is: time alone scrolls.
+    for _ in 0..60 {
+        now += super::select::SCROLL_EVERY;
+        r.tick(now);
+    }
+    r.render();
+    assert!(
+        screen_contains(&r, "line 40"),
+        "{}",
+        r.display.rows().join("\n")
+    );
+    release_at(&mut r, (start.0, 12));
+    let copied = r.display.clipboard.clone().unwrap();
+    let wanted: Vec<String> = (3..=40).map(|n| format!("line {n}")).collect();
+    assert_eq!(copied, wanted.join("\n"));
+    assert!(
+        r.scroll_due.is_none(),
+        "the box rests once the button is up"
+    );
+}
+
+#[test]
+fn a_wheel_turned_while_selecting_selects_on() {
+    let mut r = texts();
+    let start = find(&r, "line 3");
+    press_at(&mut r, start);
+    drag_to(&mut r, (start.0 + 5, start.1));
+    r.handle(mouse(MouseEventKind::ScrollDown, start.0 + 5, start.1));
+    release_at(&mut r, (start.0 + 5, start.1));
+    assert_eq!(
+        r.display.clipboard.as_deref(),
+        Some("line 3\nline 4\nline 5\nline 6")
+    );
+}
+
+#[test]
+fn ctrl_c_copies_the_selection_and_all_of_the_tab_without_one_and_escape_ends_it() {
+    let mut r = texts();
+    select(&mut r, "gamma", "gamma");
+    let ctrl_c = || key(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    r.display.clipboard = None;
+    r.handle(ctrl_c());
+    assert_eq!(r.display.clipboard.as_deref(), Some("gamma"));
+    r.handle(key(KeyCode::Esc, KeyModifiers::NONE));
+    r.render();
+    assert_eq!(highlighted(&r), Vec::<String>::new());
+    r.handle(ctrl_c());
+    let all = r.display.clipboard.clone().unwrap();
+    assert!(
+        all.starts_with("alpha beta") && all.ends_with("end"),
+        "{all:?}"
+    );
+}
+
+/// Replaces the content of `box_id` as a program does over the control socket.
+fn replace_content(r: &mut Runtime<MemoryDisplay>, box_id: &str, content: &str) {
+    let reply = r.handle_socket(SocketFunction::ReplaceBoxContent {
+        box_id: box_id.into(),
+        content: content.into(),
+        success: true,
+        target: crate::socket::protocol::ContentTarget::Content,
+    });
+    assert!(reply.ok, "{:?}", reply.error);
+    r.render();
+}
+
+#[test]
+fn a_selection_stays_while_other_text_changes_and_ends_when_its_own_does() {
+    let mut r = texts();
+    select(&mut r, "line 2", "line 2");
+    replace_content(&mut r, "long", "LINE 1\nline 2\nmore");
+    assert_eq!(highlighted(&r), ["line 2"]);
+    replace_content(&mut r, "long", "LINE 1\nline two\nmore");
+    assert_eq!(highlighted(&r), Vec::<String>::new());
+}
+
+/// Part of [`SENTENCE`], over the wrap at 30 columns.
+const SELECTED: &str = "line of text that is longer than thirty col";
+
+#[test]
+fn a_terminal_s_text_is_copied_as_it_was_written_and_stays_selected_over_a_resize() {
+    let mut r = runtime(&terminal_box(&prints(SENTENCE, false)), 90, 20);
+    pump_until(&mut r, "the sentence", |r| sentence_wrapped_at(r, 30));
+    assert_eq!(
+        select(&mut r, "line of", "thirty col").as_deref(),
+        Some(SELECTED)
+    );
+    press_at(&mut r, (31, 9));
+    drag_to(&mut r, (80, 9));
+    release_at(&mut r, (80, 9));
+    assert_eq!(highlighted(&r), [SELECTED]);
+    // Ended, all of it is copied as written too: no row's blanks, no break where it wrapped.
+    let mut r = runtime(&terminal_box(&prints(SENTENCE, true)), 90, 20);
+    pump_until(&mut r, "the program to end", |r| {
+        sentence_wrapped_at(r, 30) && r.terminal_run_of("term").is_none()
+    });
+    r.handle(key(KeyCode::Char('c'), KeyModifiers::CONTROL));
+    assert_eq!(r.display.clipboard.as_deref(), Some(SENTENCE));
+}
+
+#[test]
+fn a_terminal_holds_still_while_its_text_is_selected_and_follows_its_output_again_after() {
+    let script = if cfg!(windows) {
+        "1..20 | ForEach-Object { \"early $_\" }; Read-Host; 1..20 | ForEach-Object { \"late $_\" }; Start-Sleep 600"
+    } else {
+        "for n in $(seq 20); do echo early $n; done; read x; for n in $(seq 20); do echo late $n; done; sleep 600"
+    };
+    let mut r = runtime(&terminal_box(script), 90, 20);
+    pump_until(&mut r, "the early lines", |r| {
+        screen_contains(r, "early 20")
+    });
+    assert_eq!(
+        select(&mut r, "early 18", "early 19").as_deref(),
+        Some("early 18\nearly 19")
+    );
+    // The program goes on by itself: what it prints is not typed for it here.
+    let run = r.terminal_run_of("term").unwrap();
+    r.write_to_terminal(run, b"\r");
+    pump_until(&mut r, "the late lines", |r| {
+        let content = &r.ctx.app.get_muxbox_by_id("term").unwrap().streams["term/script"].content;
+        content.iter().any(|row| row.starts_with("late 20"))
+    });
+    assert_eq!(highlighted(&r), ["early 18", "early 19"]);
+    assert!(!screen_contains(&r, "late 20"));
+    // A key typed for the program ends the selection, and the end shows again.
+    press(&mut r, KeyCode::Char('x'));
+    r.render();
+    assert_eq!(highlighted(&r), Vec::<String>::new());
+    assert!(
+        screen_contains(&r, "late 20"),
+        "{}",
+        r.display.rows().join("\n")
+    );
+}
+
+/// A mouse event with the modifiers `modifiers`.
+#[cfg(unix)]
+fn mouse_with(kind: MouseEventKind, (column, row): (u16, u16), modifiers: KeyModifiers) -> Event {
+    Event::Input(TermEvent::Mouse(MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers,
+    }))
+}
+
+/// The terminal box of a program that takes the mouse and shows each report it gets, with the
+/// focus.
+#[cfg(unix)]
+fn mouse_program() -> Runtime<MemoryDisplay> {
+    let script =
+        "stty raw -echo; printf 'some text\\r\\n\\033[?1002h\\033[?1006hready\\r\\n'; cat -v";
+    let mut r = runtime(&terminal_box(script), 90, 20);
+    pump_until(&mut r, "the program to take the mouse", |r| {
+        let run = r.terminal_run_of("term");
+        let session = run.and_then(|run| r.executor.get(run)?.pty());
+        screen_contains(r, "ready") && session.is_some_and(|s| s.mouse_reporting())
+    });
+    r
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_takes_the_mouse_gets_every_press_drag_and_wheel() {
+    let mut r = mouse_program();
+    let none = KeyModifiers::NONE;
+    let left = MouseButton::Left;
+    r.handle(mouse_with(MouseEventKind::Down(left), (1, 1), none));
+    r.handle(mouse_with(MouseEventKind::Drag(left), (4, 1), none));
+    r.handle(mouse_with(MouseEventKind::Up(left), (4, 1), none));
+    pump_until(&mut r, "the press, the drag and the release", |r| {
+        screen_contains(r, "^[[<0;1;1M^[[<32;4;1M^[[<0;4;1")
+    });
+    r.handle(mouse_with(
+        MouseEventKind::Down(MouseButton::Right),
+        (2, 2),
+        none,
+    ));
+    r.handle(mouse_with(
+        MouseEventKind::Up(MouseButton::Right),
+        (2, 2),
+        none,
+    ));
+    r.handle(mouse_with(MouseEventKind::ScrollUp, (2, 2), none));
+    let shift = KeyModifiers::SHIFT;
+    r.handle(mouse_with(MouseEventKind::Down(left), (3, 3), shift));
+    r.handle(mouse_with(MouseEventKind::Up(left), (3, 3), shift));
+    let text = |r: &Runtime<MemoryDisplay>| -> String {
+        let rows = &r.ctx.app.get_muxbox_by_id("term").unwrap().streams["term/script"].content;
+        let rows = rows.iter().map(|row| crate::utils::strip_ansi_codes(row));
+        rows.map(|row| row.trim_end().to_string()).collect()
+    };
+    pump_until(&mut r, "the other buttons", |r| {
+        text(r).contains("^[[<2;2;2M^[[<2;2;2m^[[<64;2;2M^[[<4;3;3M^[[<4;3;3m")
+    });
+    assert_eq!(r.display.clipboard, None, "nothing was selected");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_alt_drag_selects_over_a_program_that_takes_the_mouse_and_an_alt_click_reaches_it() {
+    let mut r = mouse_program();
+    let (alt, left) = (KeyModifiers::ALT, MouseButton::Left);
+    let (x, y) = find(&r, "some text");
+    r.handle(mouse_with(MouseEventKind::Down(left), (x, y), alt));
+    r.handle(mouse_with(MouseEventKind::Drag(left), (x + 3, y), alt));
+    r.handle(mouse_with(MouseEventKind::Up(left), (x + 3, y), alt));
+    r.render();
+    assert_eq!(r.display.clipboard.as_deref(), Some("some"));
+    r.handle(mouse_with(MouseEventKind::Down(left), (x, y), alt));
+    r.handle(mouse_with(MouseEventKind::Up(left), (x, y), alt));
+    // The click is the first thing it gets: nothing of the drag reached it.
+    pump_until(&mut r, "the click", |r| {
+        screen_contains(r, "^[[<8;1;1M^[[<8;1;1m")
+    });
+    assert!(!screen_contains(&r, "^[[<40"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_drag_over_a_terminal_without_the_focus_selects_whatever_its_program_takes() {
+    let mut r = mouse_program();
+    r.handle(key(KeyCode::Char(']'), KeyModifiers::CONTROL));
+    r.render();
+    assert_eq!(select(&mut r, "some", "text").as_deref(), Some("some text"));
+    assert!(!screen_contains(&r, "^[[<"));
+}
+
+#[test]
+fn ctrl_c_in_a_running_terminal_reaches_its_program_with_text_selected() {
+    let mut r = runtime(&terminal_box(&prints(SENTENCE, false)), 90, 20);
+    pump_until(&mut r, "the sentence", |r| sentence_wrapped_at(r, 30));
+    select(&mut r, "line", "line");
+    r.display.clipboard = None;
+    r.handle(key(KeyCode::Char('c'), KeyModifiers::CONTROL));
+    pump_until(&mut r, "the program to be interrupted", |r| {
+        r.terminal_run_of("term").is_none()
+    });
+    assert_eq!(r.display.clipboard, None);
+}
+
+#[test]
+fn today_s_presses_and_drags_outside_of_text_do_what_they_did() {
+    let position =
+        |r: &Runtime<MemoryDisplay>, id: &str| r.ctx.app.get_muxbox_by_id(id).unwrap().position;
+    // Every press focuses its box.
+    for (at, id) in [
+        ((2, 0), "text"),
+        ((1, 3), "text"),
+        ((40, 0), "long"),
+        ((1, 15), "menu"),
+    ] {
+        let mut r = texts();
+        click(&mut r, at);
+        assert_eq!(focused(&r), [id], "pressed at {at:?}");
+        assert_eq!(r.display.clipboard, None);
+    }
+    // The title row moves the box and the corner resizes it.
+    let mut r = texts();
+    let before = position(&r, "text");
+    press_at(&mut r, (2, 0));
+    drag_to(&mut r, (5, 1));
+    release_at(&mut r, (5, 1));
+    let moved = position(&r, "text");
+    assert_eq!(
+        (moved.x1.to_string(), moved.y1.to_string()),
+        ("3".into(), "1".into())
+    );
+    let mut r = texts();
+    press_at(&mut r, (23, 9));
+    drag_to(&mut r, (26, 9));
+    release_at(&mut r, (26, 9));
+    assert_eq!(position(&r, "text").x2.to_string(), "26");
+    assert_eq!(position(&r, "text").x1, before.x1);
+    // The scrollbar's knob is dragged and its track jumped on.
+    let mut r = texts();
+    press_at(&mut r, (59, 1));
+    drag_to(&mut r, (59, 9));
+    release_at(&mut r, (59, 9));
+    assert!(screen_contains(&r, "line 40"));
+    let mut r = texts();
+    click(&mut r, (59, 8));
+    assert!(
+        !screen_contains(&r, "line 1 "),
+        "{}",
+        r.display.rows().join("\n")
+    );
+    // Nothing above selected or copied anything.
+    assert_eq!(
+        (r.display.clipboard.as_deref(), highlighted(&r)),
+        (None, vec![])
+    );
+}

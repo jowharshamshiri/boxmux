@@ -268,12 +268,13 @@ BoxMux gives every character the columns described in [Text Width](configuration
 
 ### Copy to Clipboard Does Nothing
 
-Ctrl+C and copy choices send the text to the terminal with the OSC 52 escape sequence and show a "copied" notice; the terminal puts it on the system clipboard. BoxMux cannot tell whether the terminal did.
+Selecting text, Ctrl+C and copy choices send the text to the terminal with the OSC 52 escape sequence and show a "copied" notice; the terminal puts it on the system clipboard. BoxMux cannot tell whether the terminal did.
 
 - Some terminals support OSC 52 only after it is enabled in their settings, and some do not support it at all. Check your terminal's documentation for "OSC 52" or "clipboard access".
 - Inside `tmux`, enable `set -g set-clipboard on`. Inside GNU `screen`, OSC 52 is usually not passed through.
 - Over SSH, the local terminal still does the copying, so it works when the local terminal supports OSC 52.
-- In a box showing a running terminal program, Ctrl+C goes to the program (usually stopping it). Move the focus to another box first.
+- A terminal, or `tmux` in between, may take only so much text in one OSC 52 sequence and drop a longer one without a word. Copy a very long text in parts, or save it to a file.
+- In a box showing a running terminal program, Ctrl+C goes to the program (usually stopping it). Drag over the text to copy it, or move the focus to another box first.
 
 ## Debugging
 

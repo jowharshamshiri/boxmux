@@ -8,6 +8,7 @@ pub mod box_view;
 pub mod dialog;
 pub mod screen;
 pub mod scrollbar;
+pub mod selection;
 pub mod styled;
 pub mod tab_bar;
 pub mod theme;
@@ -192,7 +193,7 @@ pub fn views(
             (Some(lines), _) => Content::Generated(lines.clone()),
             (None, Some(stream)) => match &stream.choices {
                 Some(choices) => Content::Menu(choices),
-                None if stream.terminal => Content::Terminal(&stream.content),
+                None if stream.terminal => Content::Terminal(&stream.content, &stream.origins),
                 None => Content::Text(&stream.content),
             },
             (None, None) => Content::Nothing,

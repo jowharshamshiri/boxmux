@@ -3,6 +3,7 @@
 use super::keys::{
     canonical_key, is_terminal_escape, key_matches, key_name, pty_key_bytes, TERMINAL_ESCAPE,
 };
+use super::select::Press;
 use super::{Drag, Runtime};
 use crate::model::bounds::{Bounds, InputBounds};
 use crate::model::stream::RunId;
@@ -77,7 +78,7 @@ impl<D: Display> Runtime<D> {
         self.terminal_run_of(&self.focused_box_id()?)
     }
 
-    fn write_to_terminal(&mut self, run: RunId, bytes: &[u8]) {
+    pub(super) fn write_to_terminal(&mut self, run: RunId, bytes: &[u8]) {
         let result = match self.executor.get(run).and_then(|r| r.pty()) {
             Some(session) => session.write_input(bytes),
             None => return,
@@ -118,6 +119,10 @@ impl<D: Display> Runtime<D> {
                 .is_some_and(|s| s.application_cursor_keys());
             let bytes = pty_key_bytes(&key, application_keys);
             if !bytes.is_empty() {
+                // Typing goes on at the bottom, where the program's answer shows.
+                if self.holds_still(&box_id) {
+                    self.clear_selection();
+                }
                 self.write_to_terminal(run, &bytes);
             }
             return;
@@ -145,6 +150,7 @@ impl<D: Display> Runtime<D> {
                 self.copy_focused_box();
             }
             _ if redraw => self.redraw_whole(),
+            KeyCode::Esc => self.clear_selection(),
             KeyCode::Tab => self.move_focus(true),
             KeyCode::BackTab => self.move_focus(false),
             KeyCode::Enter if plain => {
@@ -369,7 +375,7 @@ impl<D: Display> Runtime<D> {
     }
 
     /// Scrolls the content of `box_id` by whole lines and columns.
-    fn scroll_box(&mut self, box_id: &str, lines: isize, columns: isize) {
+    pub(super) fn scroll_box(&mut self, box_id: &str, lines: isize, columns: isize) {
         let Some(body) = self.view_of(box_id).and_then(|view| view.body) else {
             return;
         };
@@ -393,27 +399,39 @@ impl<D: Display> Runtime<D> {
         self.dirty = true;
     }
 
+    /// Copies the selected text of the focused box, or all the text of its visible tab when none
+    /// is.
     fn copy_focused_box(&mut self) {
-        let Some(text) = self.focused_box_id().and_then(|id| {
-            let stream = self.ctx.app.get_muxbox_by_id(&id)?.get_selected_stream()?;
-            Some(match &stream.choices {
-                Some(choices) => choices
-                    .iter()
-                    .filter_map(|c| c.content.clone())
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-                None => crate::utils::strip_ansi_codes(&stream.content.join("\n")),
-            })
-        }) else {
+        let Some(box_id) = self.focused_box_id() else {
             return;
         };
-        match self.display.copy_to_clipboard(&text) {
-            Ok(()) => self.notify(
-                format!("copied {}", super::runs::what_was_copied(&text)),
-                false,
-            ),
-            Err(e) => self.notify(format!("cannot copy to the clipboard: {}", e), true),
+        if let Some(text) = self.selected_text(&box_id) {
+            self.copy_text(&text);
+            return;
         }
+        let Some(stream) = self
+            .ctx
+            .app
+            .get_muxbox_by_id(&box_id)
+            .and_then(|muxbox| muxbox.get_selected_stream())
+        else {
+            return;
+        };
+        let text = match &stream.choices {
+            Some(choices) => choices
+                .iter()
+                .filter_map(|c| c.content.clone())
+                .collect::<Vec<_>>()
+                .join("\n"),
+            // A terminal's lines are copied as they were written, not as they are wrapped.
+            None if stream.terminal => self
+                .view_of(&box_id)
+                .and_then(|view| view.body)
+                .map(|body| body.whole_text())
+                .unwrap_or_default(),
+            None => crate::utils::strip_ansi_codes(&stream.content.join("\n")),
+        };
+        self.copy_text(&text);
     }
 
     /// The PTY run that should receive a mouse event at (`x`, `y`) and the cell of its screen
@@ -437,7 +455,13 @@ impl<D: Display> Runtime<D> {
     }
 
     /// Sends a mouse event at `column`, `row` of the terminal screen to the program of `run`.
-    fn forward_mouse(&mut self, run: RunId, column: usize, row: usize, mouse: &MouseEvent) {
+    pub(super) fn forward_mouse(
+        &mut self,
+        run: RunId,
+        column: usize,
+        row: usize,
+        mouse: &MouseEvent,
+    ) {
         let (event_type, button) = match mouse.kind {
             MouseEventKind::Down(b) => (MouseEventType::Press, Some(term_button(b))),
             MouseEventKind::Up(b) => (MouseEventType::Release, Some(term_button(b))),
@@ -496,19 +520,34 @@ impl<D: Display> Runtime<D> {
             MouseEventKind::Down(button) => {
                 self.button_down = true;
                 if let Some((run, column, row)) = self.terminal_under_pointer(x, y) {
-                    self.forward_mouse(run, column, row, &mouse);
-                    if let Some(box_id) = self.focused_box_id() {
+                    let Some(box_id) = self.focused_box_id() else {
+                        return;
+                    };
+                    let selects =
+                        button == MouseButton::Left && mouse.modifiers.contains(KeyModifiers::ALT);
+                    if selects {
+                        let near = self.span_near(&box_id, x, y);
+                        self.drag = Some(Drag::Press(Press {
+                            box_id,
+                            at: (x, y),
+                            near,
+                            choice: None,
+                            held: Some((mouse, column, row)),
+                        }));
+                    } else {
+                        self.clear_selection();
+                        self.forward_mouse(run, column, row, &mouse);
                         self.drag = Some(Drag::Terminal { box_id });
                     }
                     return;
                 }
                 if button == MouseButton::Left {
-                    self.click(x, y);
+                    self.click(x, y, mouse.modifiers);
                 }
             }
             MouseEventKind::Up(_) => {
                 self.button_down = false;
-                self.finish_drag();
+                self.finish_drag(&mouse);
             }
             // Terminals label button-less motion inconsistently (`Moved`, or `Drag` with a
             // phantom button), so the button state tracked here decides.
@@ -540,13 +579,19 @@ impl<D: Display> Runtime<D> {
                     MouseEventKind::ScrollLeft => self.scroll_box(&box_id, 0, -step),
                     _ => self.scroll_box(&box_id, 0, step),
                 }
+                // A wheel turned while text is being selected selects on, to what comes under
+                // the pointer.
+                if matches!(self.drag, Some(Drag::Select { .. })) {
+                    self.extend_selection(x, y);
+                }
             }
         }
     }
 
-    /// A left click: focuses the box under the pointer and acts on what was clicked (resize
-    /// corner, scrollbar, tab bar, top border or a choice).
-    fn click(&mut self, x: u16, y: u16) {
+    /// A left press: focuses the box under the pointer and acts on what was pressed (resize
+    /// corner, scrollbar, tab bar or top border). On text or a choice it is a click once the
+    /// button comes up, or a drag that selects.
+    fn click(&mut self, x: u16, y: u16, modifiers: KeyModifiers) {
         let (cx, cy) = (usize::from(x), usize::from(y));
         let views = self.views();
         let Some(view) = crate::render::view_at(&views, cx, cy) else {
@@ -634,12 +679,18 @@ impl<D: Display> Runtime<D> {
                 }
             }
             BoxHit::Choice(index) => {
-                let choice_id = muxbox_choice_id(&self.ctx.app, &box_id, index);
-                if let Some(choice_id) = choice_id {
-                    self.activate_choice(&box_id, &choice_id);
-                }
+                let near = self.span_near(&box_id, x, y);
+                self.clear_selection();
+                self.drag = Some(Drag::Press(Press {
+                    box_id,
+                    at: (x, y),
+                    near,
+                    choice: Some(index),
+                    held: None,
+                }));
             }
-            BoxHit::Content { .. } | BoxHit::Other => {}
+            BoxHit::Content { .. } => self.press_text(&box_id, x, y, modifiers),
+            BoxHit::Other => self.clear_selection(),
         }
     }
 
@@ -732,6 +783,8 @@ impl<D: Display> Runtime<D> {
                 }
                 self.dirty = true;
             }
+            Drag::Press(press) => self.move_press(press, x, y),
+            Drag::Select { .. } => self.extend_selection(x, y),
             Drag::Terminal { .. } => {}
         }
     }
@@ -747,9 +800,9 @@ impl<D: Display> Runtime<D> {
         }
     }
 
-    /// Ends a drag. A box that was moved or resized has its new position saved to the
+    /// Ends a drag, or a press that was none, at the button's `release`. A box that was moved or resized has its new position saved to the
     /// configuration file.
-    fn finish_drag(&mut self) {
+    fn finish_drag(&mut self, release: &MouseEvent) {
         let Some(drag) = self.drag.take() else {
             return;
         };
@@ -760,6 +813,8 @@ impl<D: Display> Runtime<D> {
             | Drag::Move {
                 box_id, original, ..
             } => (box_id, original),
+            Drag::Press(press) => return self.release_press(press, release),
+            Drag::Select { .. } => return self.finish_selection(),
             Drag::Knob { .. } | Drag::Terminal { .. } => return,
         };
         let Some(position) = self.ctx.app.get_muxbox_by_id(&box_id).map(|b| b.position) else {
@@ -778,7 +833,7 @@ impl<D: Display> Runtime<D> {
 }
 
 /// The id of choice `index` of the visible menu of `box_id`.
-fn muxbox_choice_id(app: &App, box_id: &str, index: usize) -> Option<String> {
+pub(super) fn muxbox_choice_id(app: &App, box_id: &str, index: usize) -> Option<String> {
     app.get_muxbox_by_id(box_id)?
         .get_selected_stream_choices()?
         .get(index)

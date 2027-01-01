@@ -478,6 +478,7 @@ impl<D: Display> Runtime<D> {
             }
             let follow = file_box.follow;
             let file = file_box.file.clone();
+            let held = self.holds_still(&box_id);
             let Some(muxbox) = self.ctx.app.get_muxbox_by_id_mut(&box_id) else {
                 continue;
             };
@@ -513,11 +514,12 @@ impl<D: Display> Runtime<D> {
                 }
             }
             // A followed file keeps to its end while the reader is there; one who scrolled up
-            // to read stays where they are.
+            // to read, or is selecting text, stays where they are.
             let visible = muxbox
                 .get_selected_stream()
                 .is_some_and(|stream| stream.id == stream_id);
-            if follow && visible && (first_read || muxbox.current_vertical_scroll() >= 100.0) {
+            let at_end = first_read || muxbox.current_vertical_scroll() >= 100.0;
+            if follow && visible && at_end && !held {
                 muxbox.vertical_scroll = Some(100.0);
             }
             self.dirty = true;

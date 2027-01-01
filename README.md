@@ -252,10 +252,13 @@ nothing to run, is a button whose press only reaches the subscribers.
 - **Variables**: `${NAME}` and `${NAME:default}` with values from boxes, layouts, the app or the
   environment.
 - **Mouse**: click to focus, run menu entries and switch tabs; drag the top border to move a
-  box and the bottom-right corner to resize it; scrollbars and the wheel scroll.
+  box and the bottom-right corner to resize it; drag over text to select it and copy it as it
+  was written (with Alt held over a program that uses the mouse); scrollbars and the wheel
+  scroll.
 - **Keyboard**: Tab and Shift+Tab move the focus along `tab_order` (or `next_focus_id`); in a
   focused terminal every key goes to the program, Tab included, and Ctrl+] leaves it; arrows
-  and Page Up/Down scroll, Ctrl+C copies the focused box's visible text to the clipboard
+  and Page Up/Down scroll, Ctrl+C copies the selected text, or all the focused box shows, to
+  the clipboard
   (through the terminal, with OSC 52), and Ctrl+L draws the whole screen again.
 - **Hyperlinks**: OSC 8 links (`ESC ] 8 ; id=<id> ; <URI> ST`, the text, `ESC ] 8 ; ; ST`) in a
   box's text or script output, in a choice's label and in what a program prints in a terminal

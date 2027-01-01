@@ -26,6 +26,7 @@ BoxMux reads keyboard and mouse input from the terminal. With the mouse you can:
 - click a box to focus it
 - click a menu entry to run it
 - click tabs to switch between them, and `×` to close one
+- select text by dragging over it, which copies it
 - scroll with the wheel, the scrollbars, or by dragging a scrollbar knob
 - move a box by dragging its top border
 - resize a box by dragging its bottom-right corner
@@ -54,7 +55,8 @@ One box at a time has the focus. Its border uses the focus color (the theme's bl
 | Shift+PageUp / Shift+PageDown | Scroll one page left / right |
 | Home / End | Scroll to the left / right end |
 | Ctrl+Home / Ctrl+End | Scroll to the top / bottom |
-| Ctrl+C (Cmd+C where the terminal passes it) | Copy the focused box's text to the clipboard |
+| Ctrl+C (Cmd+C where the terminal passes it) | Copy the selected text, or all of the focused box's, to the clipboard |
+| Esc | End the selection |
 | Ctrl+L | Draw the whole screen again (a focused terminal box receives it instead) |
 | Ctrl+Z | Suspend BoxMux (Unix); `fg` resumes it |
 
@@ -93,7 +95,7 @@ app:
 A box with `choices` shows them as a menu. The selected entry is marked with `►` and drawn in the selected-menu colors (`selected_menu_fg_color`, `selected_menu_bg_color`). An entry can carry colors of its own, for example to show its priority: see [Choice Colors](configuration.md#choice-colors).
 
 - Up and Down move the selection, wrapping at the ends, and scroll the menu to keep it in view.
-- Enter runs the selected entry. Clicking an entry selects and runs it. Only the label is clickable, not the empty space after it.
+- Enter runs the selected entry. Clicking an entry selects and runs it, as the button comes up; dragging from it selects its text and runs nothing. Only the label is clickable, not the empty space after it.
 - While an entry's script runs, the entry shows ` …`. Running it again while it runs only brings its output tab into view.
 - A menu that a program replaces over the control socket keeps the selected entry, by id, and the rows it showed, so it can change while you read it.
 - An entry with `confirm` asks before it runs, in a window over the layout. Left and Right move between its answers, Enter chooses one, and Escape or a click outside the window cancels. See [Confirmation](configuration.md#confirmation).
@@ -225,7 +227,41 @@ A box whose shown tab is a running terminal program (`execution_mode: Pty`, or a
 
 ## Copying Text
 
-Ctrl+C copies the text of the focused box's shown tab to the clipboard, without color codes; for a menu, it copies the entry labels. BoxMux sends the text to the terminal with the OSC 52 escape sequence and shows "copied N lines". Whether the text reaches the system clipboard depends on the terminal: some need the feature enabled, and some ignore it (see [Troubleshooting](troubleshooting.md#copy-to-clipboard-does-nothing)).
+### Selecting and copying text
+
+Drag over text in a box to select it. Letting go copies it to the clipboard, and a notice says
+what was copied. This works in text, charts, tables, menus and terminals:
+
+| Do | Result |
+|----|--------|
+| Drag | Selects from the character pressed to the one under the pointer |
+| Double click | Selects the word; a path or an address is one word |
+| Triple click | Selects the whole line, over all the rows it is wrapped on |
+| Drag after a double or triple click | Selects on by words or lines |
+| Shift+click, where the terminal passes it on | Extends the selection |
+| Drag past the box's edge, or turn the wheel while dragging | Scrolls, and selects on |
+| Ctrl+C | Copies the selection again; with none, the whole tab. In a running terminal it goes to the program |
+| Click, or Esc | Ends the selection |
+
+- A selection stays in the box it began in.
+- Text is copied as it was written: a line wrapped on several rows is one line, and the blanks
+  that fill a terminal's rows are left out.
+- The selection stays on its text while the box scrolls, is resized or gets more output, and the
+  box does not scroll to new output meanwhile. It ends when the selected text itself changes, and
+  in a terminal when you type.
+- Dragging from a menu entry selects its text and runs nothing. An entry runs when the button
+  comes up on it.
+
+**Over a program that uses the mouse**, such as an editor, a drag goes to the program. To select
+there, hold Alt (Option on a Mac) as you drag, or press Ctrl+] to take the focus out of the
+terminal and then drag. An Alt+click still goes to the program.
+
+To select across boxes, use your terminal's own selection: most terminals keep Shift+drag for
+it, and some on a Mac Option+drag.
+
+### The clipboard
+
+With nothing selected, Ctrl+C copies the text of the focused box's shown tab, without color codes; for a menu, it copies the entry labels. BoxMux sends the text it copies to the terminal with the OSC 52 escape sequence and shows "copied N lines". Whether the text reaches the system clipboard depends on the terminal: some need the feature enabled, and some ignore it (see [Troubleshooting](troubleshooting.md#copy-to-clipboard-does-nothing)).
 
 A choice with `copy` copies its label or a text it declares when it is activated, and shows what it copied, such as `copied "cargo test --workspace"` (see [Copy Choices](configuration.md#copy-choices)).
 

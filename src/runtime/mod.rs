@@ -13,6 +13,7 @@ mod control;
 mod files;
 mod input;
 mod runs;
+mod select;
 mod subscribers;
 #[cfg(test)]
 mod tests;
@@ -75,6 +76,10 @@ enum Drag {
     },
     /// The press went to a PTY program; motion and release go there too.
     Terminal { box_id: String },
+    /// A press on text or a menu entry, which the next motion may make a drag.
+    Press(select::Press),
+    /// Selecting text.
+    Select { box_id: String },
 }
 
 /// What a periodic refresh does.
@@ -116,6 +121,10 @@ pub struct Runtime<D: Display> {
     pointer: Option<(u16, u16)>,
     button_down: bool,
     drag: Option<Drag>,
+    selection: Option<select::Selection>,
+    last_press: Option<select::LastPress>,
+    /// When the box whose text is being selected scrolls next, the pointer being past its edge.
+    scroll_due: Option<Instant>,
     notice: Option<Notice>,
     /// The confirmation shown over the layout, which takes the keyboard and the mouse.
     confirmation: Option<confirm::Confirmation>,
@@ -178,6 +187,9 @@ impl<D: Display> Runtime<D> {
             pointer: None,
             button_down: false,
             drag: None,
+            selection: None,
+            last_press: None,
+            scroll_due: None,
             notice: None,
             confirmation: None,
             frame: None,
@@ -267,6 +279,9 @@ impl<D: Display> Runtime<D> {
         if let Some(notice) = &self.notice {
             wake = wake.min(notice.until);
         }
+        if let Some(due) = self.scroll_due {
+            wake = wake.min(due);
+        }
         if self.dirty {
             let frame_ready = self
                 .last_present
@@ -281,6 +296,7 @@ impl<D: Display> Runtime<D> {
     /// expired notices, and drawing a frame when something changed.
     pub fn tick(&mut self, now: Instant) {
         self.run_due_refreshes(now);
+        self.scroll_selection(now);
         if self.files.has_stale() {
             self.read_file_boxes();
         }
@@ -477,10 +493,14 @@ impl<D: Display> Runtime<D> {
         if let Err(e) = self.display.reassert_modes() {
             log::warn!("cannot re-establish terminal modes: {}", e);
         }
-        let views = self.views();
+        self.keep_selection_still();
+        let mut views = self.views();
+        self.mark_selection(&mut views);
+        // Under a drag that selects, nothing is about to be pressed.
+        let selecting = matches!(self.drag, Some(Drag::Select { .. }));
         let hover = self
             .pointer
-            .filter(|_| self.confirmation.is_none())
+            .filter(|_| self.confirmation.is_none() && !selecting)
             .and_then(|(x, y)| {
                 let (x, y) = (usize::from(x), usize::from(y));
                 let view = crate::render::view_at(&views, x, y)?;

@@ -124,8 +124,10 @@ See [Data Visualization](data-visualization.md) and [Plugin System](plugin-syste
 - Up and Down move the menu selection or scroll; Left and Right scroll sideways; Page Up and
   Page Down scroll a page (with Shift, sideways); Home and End go to the start and end of the
   lines; Ctrl+Home and Ctrl+End go to the top and bottom.
-- Ctrl+C copies the text of the focused box's visible tab to the clipboard through the
-  terminal (OSC 52).
+- Drag over text in any box to select it and copy it as it was written, wrapped lines joined;
+  double and triple clicks select a word and a line.
+- Ctrl+C copies the selected text, or all of the focused box's visible tab, to the clipboard
+  through the terminal (OSC 52).
 - `q` quits.
 
 ## Control socket

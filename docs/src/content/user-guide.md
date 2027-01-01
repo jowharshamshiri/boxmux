@@ -355,7 +355,8 @@ The `results` box starts with its content. Running Build adds a "Build" tab once
 | Scroll | Mouse wheel over any box (3 lines per step), arrow keys, PageUp / PageDown, Home / End, Ctrl+Home / Ctrl+End |
 | Move a box | Drag its top border |
 | Resize a box | Drag its bottom-right corner (`⋱`) |
-| Copy the focused box's text | Ctrl+C |
+| Select and copy text | Drag over it; double click for a word, triple click for a line. Over a program that uses the mouse, hold Alt (see [Selecting and copying text](interactive-ui.md#selecting-and-copying-text)) |
+| Copy the selected text again, or all of the focused box's | Ctrl+C |
 | Draw the whole screen again | Ctrl+L |
 | Quit | `q` |
 

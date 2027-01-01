@@ -144,7 +144,7 @@ impl<D: Display> Runtime<D> {
             emit: choice.emit.clone(),
         });
         if let Some(text) = choice.copied_text() {
-            self.copy_choice_text(&text);
+            self.copy_text(&text);
             return;
         }
         if choice.script.is_none() {
@@ -222,14 +222,6 @@ impl<D: Display> Runtime<D> {
         );
         if let Err(e) = result {
             self.notify(format!("choice '{}': {}", choice_id, e), true);
-        }
-    }
-
-    /// Puts a copy choice's text on the clipboard and says what was copied, or why it was not.
-    fn copy_choice_text(&mut self, text: &str) {
-        match self.display.copy_to_clipboard(text) {
-            Ok(()) => self.notify(format!("copied {}", what_was_copied(text)), false),
-            Err(e) => self.notify(format!("cannot copy to the clipboard: {}", e), true),
         }
     }
 
@@ -324,11 +316,12 @@ impl<D: Display> Runtime<D> {
                     }
                 }
                 let lines = crate::text::sanitize_output(&text);
+                let held = self.holds_still(&box_id);
                 if let Some(muxbox) = self.ctx.app.get_muxbox_by_id_mut(&box_id) {
                     if let Some(stream) = muxbox.streams.get_mut(&stream_id) {
                         stream.content.extend(lines);
                     }
-                    follow_output(muxbox, &stream_id);
+                    follow_output(muxbox, &stream_id, held);
                 }
                 self.dirty = true;
             }
@@ -360,6 +353,7 @@ impl<D: Display> Runtime<D> {
         };
         let snapshot = session.snapshot();
         let (box_id, stream_id) = (active.target_box.clone(), active.stream_id.clone());
+        let held = self.holds_still(&box_id);
         if let Some(muxbox) = self.ctx.app.get_muxbox_by_id_mut(&box_id) {
             if let Some(stream) = muxbox.streams.get_mut(&stream_id) {
                 stream.content = snapshot.lines;
@@ -368,7 +362,7 @@ impl<D: Display> Runtime<D> {
                     stream.label = title;
                 }
             }
-            follow_output(muxbox, &stream_id);
+            follow_output(muxbox, &stream_id, held);
         }
         for write in snapshot.clipboard {
             let copied = write.and_then(|text| {
@@ -472,6 +466,7 @@ impl<D: Display> Runtime<D> {
                 }
             }
         }
+        let held = self.holds_still(&active.target_box);
         if let Some(muxbox) = self
             .ctx
             .app
@@ -495,7 +490,7 @@ impl<D: Display> Runtime<D> {
                     saved_content = Some(stream.content.join("\n"));
                 }
             }
-            follow_output(muxbox, &active.stream_id);
+            follow_output(muxbox, &active.stream_id, held);
         }
         if let (Some(content), RunOrigin::BoxScript { box_id }) = (saved_content, &active.origin) {
             self.save_output_to_file(box_id, &content);
@@ -689,13 +684,14 @@ fn describe_failure(status: &StreamStatus) -> String {
 }
 
 /// Keeps the newest output in view: boxes with `auto_scroll_bottom`, and terminal streams,
-/// scroll to the bottom when their visible stream changes.
-fn follow_output(muxbox: &mut crate::MuxBox, stream_id: &str) {
+/// scroll to the bottom when their visible stream changes. One `held` still for a reader who is
+/// selecting text in it does not.
+fn follow_output(muxbox: &mut crate::MuxBox, stream_id: &str, held: bool) {
     let visible = muxbox
         .get_selected_stream()
         .is_some_and(|s| s.id == stream_id);
     let terminal = muxbox.streams.get(stream_id).is_some_and(|s| s.terminal);
-    if visible && (muxbox.auto_scroll_bottom == Some(true) || terminal) {
+    if visible && !held && (muxbox.auto_scroll_bottom == Some(true) || terminal) {
         muxbox.vertical_scroll = Some(100.0);
     }
 }

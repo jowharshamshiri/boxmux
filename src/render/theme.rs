@@ -80,6 +80,9 @@ pub fn terminal_theme() -> TerminalTheme {
 // remap them, so the theme's accents look the same in every terminal.
 const DIM_GRAY: Color = Color::AnsiValue(238);
 const FOCUS_BLUE: Color = Color::AnsiValue(25);
+// Dark on light, so a selection stands out from either theme's background and from a box's own.
+const SELECTION_BLUE: Color = Color::AnsiValue(153);
+const SELECTION_TEXT: Color = Color::AnsiValue(16);
 
 /// The colors of the theme in use.
 #[derive(Debug, Clone, Copy)]
@@ -98,6 +101,8 @@ pub struct Palette {
     pub menu_selected: Style,
     pub menu_hovered: Style,
     pub scrollbar_track: Color,
+    /// Text selected with the mouse.
+    pub selection: Style,
     pub notice: Style,
     pub error_notice: Style,
     /// The inside of a dialog over the layout.
@@ -131,6 +136,7 @@ pub fn palette() -> Palette {
         menu_selected: Style::new(bright_white, DIM_GRAY),
         menu_hovered: Style::new(ColorName::Black.color(), ColorName::BrightYellow.color()),
         scrollbar_track: ColorName::BrightBlack.color(),
+        selection: Style::new(SELECTION_TEXT, SELECTION_BLUE),
         notice: Style::new(bright_white, FOCUS_BLUE),
         error_notice: Style::new(bright_white, ColorName::Red.color()),
         dialog: Style::new(fg, bg),

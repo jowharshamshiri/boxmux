@@ -147,20 +147,34 @@ fn screen_color(color: sgr::Color) -> Color {
 /// Splits `chars` into rows of at most `width` columns, breaking after spaces where possible
 /// and inside words that are longer than a row.
 pub fn wrap(chars: &[StyledGlyph], width: usize) -> Vec<Vec<StyledGlyph>> {
+    wrap_at(chars, width)
+        .into_iter()
+        .map(|(_, row)| row)
+        .collect()
+}
+
+/// [`wrap`], each row with the column of `chars` it begins at. The spaces a row was broken at
+/// are in no row.
+pub fn wrap_at(chars: &[StyledGlyph], width: usize) -> Vec<(usize, Vec<StyledGlyph>)> {
     if width == 0 {
         return Vec::new();
     }
-    let mut rows: Vec<Vec<StyledGlyph>> = Vec::new();
+    let mut rows: Vec<(usize, Vec<StyledGlyph>)> = Vec::new();
+    // The column of `chars` the row, and the next of its characters, begin at.
+    let (mut start, mut column) = (0, 0);
     let mut row: Vec<StyledGlyph> = Vec::new();
     let mut row_width = 0;
     // Index in `row` just after the last space, where the row can be broken.
     let mut break_at: Option<usize> = None;
     for c in chars {
         let w = c.width();
+        let here = column;
+        column += w;
         if row_width + w > width && !row.is_empty() {
             if c.glyph.is(' ') {
                 // The row ends exactly here; the space is not carried over.
-                rows.push(std::mem::take(&mut row));
+                rows.push((start, std::mem::take(&mut row)));
+                start = column;
                 row_width = 0;
                 break_at = None;
                 continue;
@@ -171,15 +185,17 @@ pub fn wrap(chars: &[StyledGlyph], width: usize) -> Vec<Vec<StyledGlyph>> {
                     while row.last().is_some_and(|c| c.glyph.is(' ')) {
                         row.pop();
                     }
-                    rows.push(std::mem::take(&mut row));
+                    rows.push((start, std::mem::take(&mut row)));
                     row = rest;
                 }
-                None => rows.push(std::mem::take(&mut row)),
+                None => rows.push((start, std::mem::take(&mut row))),
             }
             row_width = width_of(&row);
+            start = here - row_width;
             break_at = None;
         }
         if c.glyph.is(' ') && row.is_empty() && !rows.is_empty() {
+            start = column;
             continue;
         }
         row.push(c.clone());
@@ -189,7 +205,7 @@ pub fn wrap(chars: &[StyledGlyph], width: usize) -> Vec<Vec<StyledGlyph>> {
         }
     }
     if !row.is_empty() || rows.is_empty() {
-        rows.push(row);
+        rows.push((start, row));
     }
     rows
 }

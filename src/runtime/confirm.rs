@@ -56,6 +56,7 @@ impl<D: Display> Runtime<D> {
         self.confirmation = Some(Confirmation::new(box_id, choice, confirm));
         // A drag in progress ends: the window takes the mouse.
         self.drag = None;
+        self.scroll_due = None;
         self.dirty = true;
     }
 

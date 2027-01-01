@@ -863,10 +863,11 @@ boxmux refuses to start if a plugin cannot be loaded, if two plugins offer the s
 
 The mouse and clipboard need no configuration.
 
-- Click a box to focus it, a choice label to run it, a tab to show it, and `×` to close a tab.
+- Click a box to focus it, a choice label to run it as the button comes up, a tab to show it, and `×` to close a tab.
 - Drag a box's top border to move it, and its bottom-right corner (`⋱`) to resize it. The new position is written back to the YAML file. Comments are kept, and each edge keeps its unit (percent or cells). Start boxmux with `--lock` to turn moving and resizing off; the file is then never written.
 - Click a scrollbar track to jump, drag the knob to scroll, or use the mouse wheel (3 lines per step).
-- Ctrl+C (or Cmd+C) copies the text of the focused box's visible tab to the clipboard, using the OSC 52 escape sequence. When the focused box shows a live terminal, Ctrl+C goes to the program instead.
+- Drag over text to select it; letting go copies it. See [Selecting and copying text](interactive-ui.md#selecting-and-copying-text).
+- Ctrl+C (or Cmd+C) copies the selected text, or else the text of the focused box's visible tab, to the clipboard, using the OSC 52 escape sequence. When the focused box shows a live terminal, Ctrl+C goes to the program instead.
 - Ctrl+L draws the whole screen again. When the focused box shows a live terminal, Ctrl+L goes to the program instead.
 
 ## Variable System
