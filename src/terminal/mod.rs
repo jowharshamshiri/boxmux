@@ -113,6 +113,18 @@ impl Emulator {
         history.into_iter().flatten().chain(&buffer.content)
     }
 
+    /// The column and the row of the cursor in [`Emulator::display_lines`].
+    pub fn cursor_in_lines(&self) -> (usize, usize) {
+        let state = &self.terminal_state;
+        let buffer = state.get_active_buffer_ref();
+        let history = if state.use_alternate_screen {
+            0
+        } else {
+            buffer.scrollback.len()
+        };
+        (buffer.cursor.x, history + buffer.cursor.y)
+    }
+
     /// The text of the screen, without colors, trailing spaces or trailing empty lines.
     pub fn get_processed_text(&self) -> String {
         let mut content = String::new();

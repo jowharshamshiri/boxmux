@@ -514,6 +514,69 @@ boxmux send_pty_input shell $'ls -la\r'
 Errors: `nothing is running in the visible tab of box '<id>'`,
 `the process in box '<id>' is not a PTY process`, and write errors.
 
+### query_text_field
+
+Gives the text of the box's [text field](configuration.md#text-fields).
+
+| Field | Type | Required | Meaning |
+|-------|------|----------|---------|
+| `box_id` | string | yes | The box |
+
+```bash
+boxmux query_text_field note
+```
+
+```json
+{"command":"query_text_field","box_id":"note"}
+```
+
+```json
+{"ok":true,"result":{"sending":false,"text":"Dear all,\nthe build is green."}}
+```
+
+`sending` is true while the script the text was sent to runs. Error: `box '<id>' has no text_field`.
+
+### set_text_field
+
+Puts text in the box's text field in place of what it holds, and in its draft. The user can undo
+it.
+
+| Field | Type | Required | Meaning |
+|-------|------|----------|---------|
+| `box_id` | string | yes | The box |
+| `text` | string | yes | The text, its lines ended by newlines. Other control characters than newlines and tabs are left out |
+
+```bash
+boxmux set_text_field note $'Dear all,\nthe build is green.'
+```
+
+```json
+{"command":"set_text_field","box_id":"note","text":"Dear all,\nthe build is green."}
+```
+
+Errors: `box '<id>' has no text_field`, `the text of box '<id>' is being sent`, and
+`cannot read the draft '<file>': <reason>` when the field takes no text for that.
+
+### submit_text_field
+
+Sends the text of the box's text field to its script, as its submit key does. The reply says that
+the script started; the box's `process_ended` [event](#subscribe) says how it ended.
+
+| Field | Type | Required | Meaning |
+|-------|------|----------|---------|
+| `box_id` | string | yes | The box |
+
+```bash
+boxmux submit_text_field note
+```
+
+```json
+{"command":"submit_text_field","box_id":"note"}
+```
+
+Errors: those of `set_text_field`, `there is nothing to send: the text is blank`, and
+`the last text of box '<id>' is being sent` while the script of a field this one replaced runs.
+
 ### send_signal
 
 Sends a signal to the process group of the process feeding the box's visible tab. Unix only.
@@ -561,7 +624,8 @@ can subscribe at once; each gets every event.
 | `choice_selected` | `box_id`, `choice_id`, `emit` (when the choice declares one) | A choice was activated, with Enter, a click or a hot key, whether or not it runs anything |
 | `key` | `key` | A key press fired hot keys or `on_keypress` handlers (of the app, the shown layout or the focused box); `key` is its name as they write it. Keys that fire nothing are not told |
 | `layout_shown` | `layout_id` | A layout was shown |
-| `process_ended` | `box_id`, `choice_id` (for a choice's process), `status`, and `code`, `signal` or `error` | A process a box started ended: its script, a choice, a key handler, or a `spawn_pty_process`. `status` is `exited` (with `code`), `signaled` (with `signal`, Unix), `stopped` (BoxMux stopped it, as asked) or `failed` (with `error`: it could not be started or waited for). App- and layout-level key handlers belong to no box and are not told |
+| `text_submitted` | `box_id`, `text` | The text of a box's text field was sent to its script |
+| `process_ended` | `box_id`, `choice_id` (for a choice's process), `status`, and `code`, `signal` or `error` | A process a box started ended: its script, a choice, a key handler, the script its text field was sent to, or a `spawn_pty_process`. `status` is `exited` (with `code`), `signaled` (with `signal`, Unix), `stopped` (BoxMux stopped it, as asked) or `failed` (with `error`: it could not be started or waited for). App- and layout-level key handlers belong to no box and are not told |
 | `missed` | `count` | The subscriber fell behind: see below |
 
 A subscriber that does not read keeps up to 1024 events waiting for it. The events after those

@@ -22,6 +22,12 @@ pub trait Display {
     /// Re-establishes raw mode and mouse capture, and turns autowrap off again, after a child
     /// process may have reset them.
     fn reassert_modes(&mut self) -> io::Result<()>;
+    /// Leaves the terminal's cursor, which is not shown, at a cell: input composed by the terminal
+    /// (Japanese, Chinese, accents) is shown where its cursor is.
+    fn place_cursor(&mut self, x: u16, y: u16) -> io::Result<()>;
+    /// Asks the terminal to tell keys apart that it otherwise sends as one, such as Shift+Enter
+    /// and Enter (`on`), or to send them as usual again. A terminal that cannot ignores it.
+    fn tell_keys_apart(&mut self, on: bool) -> io::Result<()>;
     /// Returns the terminal to normal mode before the process stops (Ctrl+Z).
     fn suspend(&mut self) -> io::Result<()>;
     /// Enters full-screen mode again after the process resumed.
@@ -82,7 +88,11 @@ pub fn restore_terminal() {
     let mut out = io::stdout();
     let _ = crossterm::execute!(out, terminal::EndSynchronizedUpdate);
     #[cfg(unix)]
-    let _ = crossterm::execute!(out, event::DisableBracketedPaste);
+    let _ = crossterm::execute!(
+        out,
+        event::DisableBracketedPaste,
+        event::PopKeyboardEnhancementFlags
+    );
     let _ = crossterm::execute!(
         out,
         event::DisableMouseCapture,
@@ -272,6 +282,30 @@ impl Display for TerminalDisplay {
         self.out.flush()
     }
 
+    fn place_cursor(&mut self, x: u16, y: u16) -> io::Result<()> {
+        queue!(self.out, cursor::MoveTo(x, y))?;
+        self.out.flush()
+    }
+
+    /// The Windows console tells keys apart as it is.
+    fn tell_keys_apart(&mut self, on: bool) -> io::Result<()> {
+        #[cfg(unix)]
+        {
+            if on {
+                let flags = event::KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES;
+                queue!(self.out, event::PushKeyboardEnhancementFlags(flags))?;
+            } else {
+                queue!(self.out, event::PopKeyboardEnhancementFlags)?;
+            }
+            self.out.flush()
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = on;
+            Ok(())
+        }
+    }
+
     fn suspend(&mut self) -> io::Result<()> {
         self.out.flush()?;
         restore_terminal();
@@ -292,6 +326,8 @@ pub struct MemoryDisplay {
     pub frames_presented: usize,
     pub title: Option<String>,
     pub clipboard: Option<String>,
+    pub cursor: Option<(u16, u16)>,
+    pub keys_told_apart: bool,
 }
 
 impl MemoryDisplay {
@@ -302,6 +338,8 @@ impl MemoryDisplay {
             frames_presented: 0,
             title: None,
             clipboard: None,
+            cursor: None,
+            keys_told_apart: false,
         }
     }
 
@@ -346,6 +384,16 @@ impl Display for MemoryDisplay {
     }
 
     fn reassert_modes(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn place_cursor(&mut self, x: u16, y: u16) -> io::Result<()> {
+        self.cursor = Some((x, y));
+        Ok(())
+    }
+
+    fn tell_keys_apart(&mut self, on: bool) -> io::Result<()> {
+        self.keys_told_apart = on;
         Ok(())
     }
 

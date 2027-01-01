@@ -3191,6 +3191,106 @@ fn text_a_program_printed_in_a_narrow_terminal_fills_it_when_it_is_widened() {
     }
 }
 
+/// A text field as the whole screen, whose text goes to the marker `sent` and whose draft is
+/// `draft.txt`.
+fn text_field_config() -> String {
+    let keep = if cfg!(windows) {
+        "$t = [Console]::In.ReadToEnd(); [IO.File]::WriteAllText(\"$pwd/part\", $t); Move-Item part markers/sent"
+    } else {
+        "cat > part && mv part markers/sent"
+    };
+    format!(
+        r#"
+app:
+  layouts:
+    - id: main
+      root: true
+      children:
+        - id: note
+          title: Note
+          position: {{x1: "0%", y1: "0%", x2: "100%", y2: "100%"}}
+          tab_order: 1
+          text_field:
+            draft: draft.txt
+            script: [{}]
+"#,
+        serde_json::to_string(keep).unwrap()
+    )
+}
+
+#[test]
+fn a_text_is_written_over_several_lines_edited_resized_and_sent() {
+    let fixture = Fixture::new();
+    let config = fixture.write_config(&text_field_config());
+    let mut app = LiveBoxMux::spawn(&fixture, &config);
+    app.wait_for_text("Enter sends");
+    // Ctrl+J starts a line; then back up over it, with the keys a terminal sends.
+    app.send("first lin\nsecond word here");
+    app.wait_for_text("second word here");
+    app.send("\x1b[A\x1b[F");
+    app.send("e.");
+    app.wait_for_text("first line.");
+    // To the end, a word deleted, then the start of the second line joined to the first.
+    app.send("\x1b[1;5F\x1b\x7f\x1b[H\x7f and \x1b[F!");
+    app.wait_for_text("first line. and second word !");
+    app.resize(20, 12);
+    app.wait_for_text("first line. and");
+    app.wait_for_text("second word !");
+    app.send("\r");
+    assert_eq!(
+        fixture.wait_for_marker("sent"),
+        "first line. and second word !"
+    );
+    app.wait_until_gone("second word");
+    assert!(
+        !fixture.path("draft.txt").exists(),
+        "the draft went with it"
+    );
+}
+
+/// Unix only: a Windows console takes a paste as keys, and ConPTY's own are not a paste's.
+#[cfg(unix)]
+#[test]
+fn a_long_paste_is_sent_whole_and_a_killed_boxmux_leaves_what_was_typed() {
+    let fixture = Fixture::new();
+    let config = fixture.write_config(&text_field_config());
+    let text: String = (0..20_000)
+        .map(|n| {
+            if n % 60 == 59 {
+                '\n'
+            } else {
+                char::from(b'a' + (n % 26) as u8)
+            }
+        })
+        .collect();
+    let mut app = LiveBoxMux::spawn(&fixture, &config);
+    app.wait_for_text("Enter sends");
+    app.send(&format!("\x1b[200~{text}\x1b[201~END"));
+    app.wait_for_text("END");
+    app.child.kill().unwrap();
+    let draft = fs::read_to_string(fixture.path("draft.txt")).unwrap();
+    assert!(draft == format!("{text}END"), "{} bytes", draft.len());
+
+    // The next one shows it, and Shift+Enter, as a terminal that tells it apart sends it, starts
+    // a line.
+    drop(app);
+    let mut app = LiveBoxMux::spawn(&fixture, &config);
+    app.wait_for_text("END");
+    assert!(
+        contains(&app.raw, b"\x1b[>1u"),
+        "such a terminal was asked to"
+    );
+    app.send("\x1b[13;2u.");
+    app.wait_until("the new line", |screen| {
+        screen
+            .find("END")
+            .is_some_and(|(_, y)| screen.cell(2, y + 1) == ".")
+    });
+    app.send("\r");
+    let sent = fixture.wait_for_marker("sent");
+    assert!(sent == format!("{text}END\n."), "{} bytes", sent.len());
+}
+
 /// Copying to the clipboard through the terminal, with OSC 52 (`ESC ] 52 ; c ; <base64> ST`),
 /// read from the bytes BoxMux writes to it. Unix only, for the reason [`hyperlinks`] gives: on
 /// Windows the test would read ConPTY's output rather than boxmux's.

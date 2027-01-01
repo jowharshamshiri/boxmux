@@ -357,6 +357,7 @@ The `results` box starts with its content. Running Build adds a "Build" tab once
 | Resize a box | Drag its bottom-right corner (`⋱`) |
 | Select and copy text | Drag over it; double click for a word, triple click for a line. Over a program that uses the mouse, hold Alt (see [Selecting and copying text](interactive-ui.md#selecting-and-copying-text)) |
 | Copy the selected text again, or all of the focused box's | Ctrl+C |
+| Write text | In a box with a [`text_field`](configuration.md#text-fields): type, and press Enter to send, Ctrl+J for a new line (see [Writing text](interactive-ui.md#writing-text)) |
 | Draw the whole screen again | Ctrl+L |
 | Quit | `q` |
 

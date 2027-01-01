@@ -140,6 +140,9 @@ Commands:
   restart_pty_process   Restart the process in a box's visible tab
   query_pty_status      Report on the process in a box's visible tab
   send_pty_input        Type input into the terminal in a box's visible tab
+  query_text_field      Give the text of a box's text field, as JSON
+  set_text_field        Put text in a box's text field
+  submit_text_field     Send the text of a box's text field, as its submit key does
   send_signal           Send a signal to the process in a box's visible tab
   subscribe             Print the running instance's events as they happen, one JSON object per line, until it ends
   upgrade               Install the newest release of the channel this boxmux was published on, in place of this one
@@ -243,6 +246,9 @@ nothing to run, is a button whose press only reaches the subscribers.
   box level.
 - **Tabs**: a box with several outputs (its content, its file, its script output, menu runs,
   socket updates) shows them as tabs in its top border; extra tabs can be closed.
+- **Text fields**: a box with a `text_field` is a field to write in, over several lines, with
+  undo, selection, word moves and paste. Enter sends the text to a script, whole, and until then
+  a draft file keeps it, also when BoxMux is killed.
 - **Embedded terminal**: `execution_mode: Pty` runs programs such as `htop`, `vim` or a shell in
   the box, with 256 and 24-bit color, the alternate screen, mouse reporting and scrollback, its
   lines wrapped again as the box is resized. A program's OSC 52 clipboard copy is passed on to your terminal.

@@ -1,6 +1,7 @@
 use crate::model::bounds::{Anchor, InputBounds};
 use crate::model::choice::Choice;
 use crate::model::common::{deserialize_script, ExecutionMode};
+use crate::model::field::{Field, TextFieldSettings};
 use crate::model::stream::{RunOrigin, Stream, StreamKind};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -85,6 +86,8 @@ pub struct MuxBox {
     /// to its bottom while the reader is there.
     pub follow: Option<bool>,
     pub save_in_file: Option<String>,
+    /// A field to write text in, which the box shows in place of other content.
+    pub text_field: Option<TextFieldSettings>,
     /// The tabs of the box. Runtime state, built from the configuration at load.
     #[serde(skip)]
     pub streams: IndexMap<String, Stream>,
@@ -161,6 +164,14 @@ impl MuxBox {
             let stream = Stream::choices(format!("{}/choices", self.id), String::new(), choices);
             streams.insert(stream.id.clone(), stream);
         }
+        if let Some(settings) = &self.text_field {
+            let stream = Stream::field(
+                format!("{}/text", self.id),
+                String::new(),
+                Field::new(settings.clone()),
+            );
+            streams.insert(stream.id.clone(), stream);
+        }
         if self.script.is_some() {
             let origin = RunOrigin::BoxScript {
                 box_id: self.id.clone(),
@@ -191,6 +202,7 @@ impl MuxBox {
             StreamKind::Content => Some("Content"),
             StreamKind::File => Some("File"),
             StreamKind::Choices => Some("Choices"),
+            StreamKind::Field => Some("Text"),
             StreamKind::Run(RunOrigin::BoxScript { box_id }) if box_id == &self.id => {
                 Some("Output")
             }
@@ -298,6 +310,17 @@ impl MuxBox {
     pub fn get_selected_stream_choices_mut(&mut self) -> Option<&mut Vec<Choice>> {
         self.get_selected_stream_mut()
             .and_then(|s| s.choices.as_mut())
+    }
+
+    /// The text field of the box, whichever tab is visible.
+    pub fn field(&self) -> Option<&Field> {
+        self.streams.values().find_map(|s| s.field.as_deref())
+    }
+
+    pub fn field_mut(&mut self) -> Option<&mut Field> {
+        self.streams
+            .values_mut()
+            .find_map(|s| s.field.as_deref_mut())
     }
 
     /// The menu of the box, whichever tab is visible.

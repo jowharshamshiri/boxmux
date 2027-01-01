@@ -18,6 +18,9 @@
     { "$ref": "#/definitions/restart_pty_process" },
     { "$ref": "#/definitions/query_pty_status" },
     { "$ref": "#/definitions/send_pty_input" },
+    { "$ref": "#/definitions/query_text_field" },
+    { "$ref": "#/definitions/set_text_field" },
+    { "$ref": "#/definitions/submit_text_field" },
     { "$ref": "#/definitions/send_signal" },
     { "$ref": "#/definitions/subscribe" }
   ],
@@ -68,6 +71,9 @@
     { "command": "restart_pty_process", "box_id": "shell" },
     { "command": "query_pty_status", "box_id": "shell" },
     { "command": "send_pty_input", "box_id": "shell", "input": "ls -la\r" },
+    { "command": "query_text_field", "box_id": "note" },
+    { "command": "set_text_field", "box_id": "note", "text": "Dear all,\nthe build is green." },
+    { "command": "submit_text_field", "box_id": "note" },
     { "command": "send_signal", "box_id": "shell", "signal": 2 },
     { "command": "subscribe" }
   ],
@@ -249,6 +255,37 @@
       "required": ["command", "box_id"],
       "additionalProperties": false
     },
+    "query_text_field": {
+      "type": "object",
+      "description": "Gives the text of the box's text field. The reply's result is a #/definitions/text_field_state object. Fails when the box has no text_field.",
+      "properties": {
+        "command": { "const": "query_text_field" },
+        "box_id": { "$ref": "#/definitions/box_id" }
+      },
+      "required": ["command", "box_id"],
+      "additionalProperties": false
+    },
+    "set_text_field": {
+      "type": "object",
+      "description": "Puts text in the box's text field in place of what it holds, as one change the user can undo, and in its draft. Fails when the box has no text_field, while its text is being sent, and when its draft cannot be read.",
+      "properties": {
+        "command": { "const": "set_text_field" },
+        "box_id": { "$ref": "#/definitions/box_id" },
+        "text": { "type": "string", "description": "The text, its lines ended by newlines. Control characters other than newlines and tabs are left out." }
+      },
+      "required": ["command", "box_id", "text"],
+      "additionalProperties": false
+    },
+    "submit_text_field": {
+      "type": "object",
+      "description": "Sends the text of the box's text field to its script, as its submit key does. Fails when the box has no text_field, when the text is blank and while it is being sent. Whether the script took it is told by the process_ended event of the box.",
+      "properties": {
+        "command": { "const": "submit_text_field" },
+        "box_id": { "$ref": "#/definitions/box_id" }
+      },
+      "required": ["command", "box_id"],
+      "additionalProperties": false
+    },
     "send_pty_input": {
       "type": "object",
       "description": "Writes input to the PTY process feeding the box's visible tab, as if typed. Fails when that process does not run in a PTY.",
@@ -294,6 +331,7 @@
         { "$ref": "#/definitions/choice_selected" },
         { "$ref": "#/definitions/key" },
         { "$ref": "#/definitions/layout_shown" },
+        { "$ref": "#/definitions/text_submitted" },
         { "$ref": "#/definitions/process_ended" },
         { "$ref": "#/definitions/missed" }
       ],
@@ -301,6 +339,7 @@
         { "event": "choice_selected", "box_id": "menu", "choice_id": "ship", "emit": "ship-prod" },
         { "event": "key", "key": "Ctrl+r" },
         { "event": "layout_shown", "layout_id": "details" },
+        { "event": "text_submitted", "box_id": "note", "text": "Dear all,\nthe build is green." },
         { "event": "process_ended", "box_id": "job", "status": "exited", "code": 3 },
         { "event": "process_ended", "box_id": "menu", "choice_id": "build", "status": "signaled", "signal": 9 },
         { "event": "missed", "count": 12 }
@@ -338,9 +377,20 @@
       "required": ["event", "layout_id"],
       "additionalProperties": false
     },
+    "text_submitted": {
+      "type": "object",
+      "description": "The text of a box's text field was sent to its script. Whether the script took it is told by the box's next process_ended event.",
+      "properties": {
+        "event": { "const": "text_submitted" },
+        "box_id": { "type": "string" },
+        "text": { "type": "string", "description": "The text, its lines ended by newlines." }
+      },
+      "required": ["event", "box_id", "text"],
+      "additionalProperties": false
+    },
     "process_ended": {
       "type": "object",
-      "description": "A process a box started ended: the box's script, one of its choices, one of its key handlers, or a process spawn_pty_process started for it. App- and layout-level key handlers belong to no box and are not told.",
+      "description": "A process a box started ended: the box's script, one of its choices, one of its key handlers, the script its text field was sent to, or a process spawn_pty_process started for it. App- and layout-level key handlers belong to no box and are not told.",
       "properties": {
         "event": { "const": "process_ended" },
         "box_id": { "type": "string", "description": "The box that started it." },
@@ -375,15 +425,25 @@
       "properties": {
         "ok": { "type": "boolean", "description": "Whether the command succeeded." },
         "result": {
-          "description": "Present only for commands that return data: query_pty_status (#/definitions/process_status) and spawn_pty_process (#/definitions/spawn_result).",
+          "description": "Present only for commands that return data: query_pty_status (#/definitions/process_status), spawn_pty_process (#/definitions/spawn_result) and query_text_field (#/definitions/text_field_state).",
           "anyOf": [
             { "$ref": "#/definitions/process_status" },
-            { "$ref": "#/definitions/spawn_result" }
+            { "$ref": "#/definitions/spawn_result" },
+            { "$ref": "#/definitions/text_field_state" }
           ]
         },
         "error": { "type": "string", "description": "Present only when ok is false: why the command failed." }
       },
       "required": ["ok"],
+      "additionalProperties": false
+    },
+    "text_field_state": {
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "description": "The text, its lines ended by newlines." },
+        "sending": { "type": "boolean", "description": "Whether its script has the text and has not ended." }
+      },
+      "required": ["text", "sending"],
       "additionalProperties": false
     },
     "spawn_result": {

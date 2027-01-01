@@ -16,6 +16,7 @@ description: Complete reference for BoxMux YAML configuration files - file struc
 - [Choice Configuration](#choice-configuration)
 - [Script Configuration](#script-configuration)
 - [PTY Configuration](#pty-configuration)
+- [Text Fields](#text-fields)
 - [Keyboard Configuration](#keyboard-configuration)
 - [Focus and Navigation](#focus-and-navigation)
 - [Overflow and Scrolling](#overflow-and-scrolling)
@@ -157,6 +158,7 @@ Boxes are the building blocks of a layout. A box can show static text, a menu, s
 | `file` | `string` | No | - | A file to show, redrawn whenever it changes. See [File Boxes](#file-boxes). |
 | `follow` | `boolean` | No | `false` | Show `file` as a log that grows at its end, kept to the bottom. Needs `file`. |
 | `choices` | `array[Choice]` | No | - | A menu. See [Choice Configuration](#choice-configuration). |
+| `text_field` | `object` | No | - | A field to write text in. See [Text Fields](#text-fields). |
 | `script` | `string` or `array[string]` | No | - | Script whose output the box shows. |
 | `execution_mode` | `string` | No | `Immediate` | `Immediate`, `Thread` or `Pty`. |
 | `refresh_interval` | `integer` | No | inherited | Milliseconds between runs of the script (at least 1). |
@@ -266,6 +268,7 @@ A box shows one tab for each source of content it has, in this order:
 - **Content**: the `content` text.
 - **File**: the `file`'s text.
 - **Choices**: the `choices` menu.
+- **Text**: the `text_field`, the only content of its own such a box has.
 - **Output**: the output of the box's `script`.
 
 A box with one tab shows its `title` in the top border. A box with several tabs shows them in the top border instead; click a tab to switch to it. Runs started later get their own tab when they print something (a terminal run: when it starts), which can be closed with its `×`. These include choice runs, box key handler runs, output redirected from other boxes, and processes started through the control socket. Closing such a tab stops its process. When the tabs do not fit, `◀` and `▶` arrows scroll the tab bar.
@@ -559,6 +562,37 @@ choices:
     script:
       - vim config.yaml
 ```
+
+## Text Fields
+
+`text_field` makes a box a field to write in, over as many lines as it takes. When the text is sent, a script gets it:
+
+```yaml
+- id: note
+  title: Your answer
+  position: {x1: 0%, y1: 50%, x2: 100%, y2: 100%}
+  tab_order: 1
+  text_field:
+    placeholder: Write your answer here
+    draft: drafts/answer.txt
+    script:
+      - ./send-answer
+```
+
+| Property | Type | Required | Default | Description |
+|----------|------|----------|---------|-------------|
+| `script` | `string` or `array[string]` | Yes | - | What the text is sent to. It reads the text on its standard input. |
+| `submit_key` | `string` | No | `Enter` | The key that sends the text, named as in [Key Names](#key-names). With another key, such as `Ctrl+s`, Enter starts a new line. |
+| `draft` | `string` | No | - | A file the text is kept in as it is typed. A relative path is relative to the configuration file's folder. |
+| `placeholder` | `string` | No | - | What the empty field shows. |
+
+- **Sending.** The script gets the text whole, as UTF-8, its lines ended by newlines and no newline added at the end. It runs in the background, with no tab. While it runs the text is dimmed and cannot be edited. When it ends with status 0, the field is emptied. When it fails, the text stays, and a notice shows the last line the script printed. A blank text is not sent.
+- **The draft** is written before the text typed is shown, so it is there after BoxMux ends, however it ends, and is read when the box is next shown. Only its owner can read it. It is removed once the text is sent. A draft that cannot be read shows an error, and the field takes no text, so the draft is never written over. Two fields open on one draft write over each other.
+- A box with a `text_field` has no `content`, `file`, `choices`, `script`, generated content or `children`.
+- Other programs read, set and send the text over the [control socket](api.md#query-text-field).
+- In PowerShell, read the text with `[Console]::In.ReadToEnd()`.
+
+See [Writing text](interactive-ui.md#writing-text) for the keys.
 
 ## Keyboard Configuration
 
@@ -861,7 +895,7 @@ boxmux refuses to start if a plugin cannot be loaded, if two plugins offer the s
 
 ## Mouse and Clipboard
 
-The mouse and clipboard need no configuration.
+The mouse and clipboard need no configuration. In a [text field](#text-fields), a press puts the cursor and a drag selects text to replace.
 
 - Click a box to focus it, a choice label to run it as the button comes up, a tab to show it, and `×` to close a tab.
 - Drag a box's top border to move it, and its bottom-right corner (`⋱`) to resize it. The new position is written back to the YAML file. Comments are kept, and each edge keeps its unit (percent or cells). Start boxmux with `--lock` to turn moving and resizing off; the file is then never written.

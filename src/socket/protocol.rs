@@ -62,6 +62,12 @@ pub enum SocketFunction {
     QueryPtyStatus { box_id: String },
     /// Types `input` into the PTY process shown in the box's visible tab.
     SendPtyInput { box_id: String, input: String },
+    /// Gives the text of the box's text field, and whether it is being sent.
+    QueryTextField { box_id: String },
+    /// Puts `text` in the box's text field in place of what it holds.
+    SetTextField { box_id: String, text: String },
+    /// Sends the text of the box's text field, as its submit key does.
+    SubmitTextField { box_id: String },
     /// Sends a Unix signal (by number) to the process shown in the box's visible tab.
     SendSignal { box_id: String, signal: i32 },
     /// Keeps the connection open and streams the instance's events on it, one per line.
@@ -83,8 +89,10 @@ pub enum Notification {
     Key { key: String },
     /// A layout was shown.
     LayoutShown { layout_id: String },
+    /// The text of a box's text field was sent to its script.
+    TextSubmitted { box_id: String, text: String },
     /// A process a box started ended: the box's script, one of its choices (`choice_id`), its key
-    /// handlers, or a process started for it over the socket.
+    /// handlers, the script its text field was sent to, or a process started for it over the socket.
     ProcessEnded {
         box_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -379,6 +387,9 @@ mod tests {
             SocketFunction::QueryPtyStatus { .. } => "query_pty_status",
             SocketFunction::SendPtyInput { .. } => "send_pty_input",
             SocketFunction::SendSignal { .. } => "send_signal",
+            SocketFunction::QueryTextField { .. } => "query_text_field",
+            SocketFunction::SetTextField { .. } => "set_text_field",
+            SocketFunction::SubmitTextField { .. } => "submit_text_field",
         }
     }
 
@@ -429,6 +440,12 @@ mod tests {
                 box_id: id(),
                 input: "q".into(),
             },
+            SocketFunction::QueryTextField { box_id: id() },
+            SocketFunction::SetTextField {
+                box_id: id(),
+                text: "two\nlines".into(),
+            },
+            SocketFunction::SubmitTextField { box_id: id() },
             SocketFunction::SendSignal {
                 box_id: id(),
                 signal: 2,
@@ -562,6 +579,7 @@ mod tests {
             Reply::error("there is no box 'x'"),
             Reply::with_result(serde_json::to_value(status).unwrap()),
             Reply::with_result(serde_json::json!({ "run": 7 })),
+            Reply::with_result(serde_json::json!({ "text": "two\nlines", "sending": false })),
         ];
         for reply in replies {
             let value = serde_json::to_value(&reply).unwrap();
@@ -587,6 +605,10 @@ mod tests {
             },
             Notification::LayoutShown {
                 layout_id: "details".into(),
+            },
+            Notification::TextSubmitted {
+                box_id: "note".into(),
+                text: "two\nlines".into(),
             },
             Notification::ProcessEnded {
                 box_id: "job".into(),

@@ -2,7 +2,7 @@
 //! and its scrollbars. The same view is used to draw the box and to find what a mouse event
 //! at a cell refers to, so what is drawn and what is clicked always agree.
 
-use super::screen::{ScreenBuffer, Style};
+use super::screen::{Attrs, ScreenBuffer, Style};
 use super::scrollbar::{Scrollbar, ScrollbarHit};
 use super::selection::{self, spot, LaidRow, LineEnds, Span, Spot};
 use super::styled::{styled_glyphs, width_of, wrap_at, StyledGlyph};
@@ -11,7 +11,10 @@ use super::theme::BoxStyle;
 use crate::model::appearance::{ContentAlign, Overflow, Sides, TitlePosition};
 use crate::model::bounds::Bounds;
 use crate::model::choice::Choice;
+use crate::model::field::Field;
 use crate::terminal::RowOrigin;
+use crate::text_field::cell_of;
+use crate::width::text_width;
 
 /// What a box's content area shows.
 pub enum Content<'a> {
@@ -25,6 +28,8 @@ pub enum Content<'a> {
     /// The screen of a terminal program, filling the whole inside of the border, and where each
     /// of its rows is in the terminal's text.
     Terminal(&'a [String], &'a [RowOrigin]),
+    /// A text field.
+    Field(&'a Field),
     Nothing,
 }
 
@@ -68,6 +73,7 @@ enum Kind {
     Generated,
     Menu,
     Terminal,
+    Field,
 }
 
 /// A row of content in view.
@@ -165,7 +171,7 @@ impl Body {
     /// The text of `span`, as it was written.
     pub fn text_of(&self, span: &Span) -> String {
         let ends = match self.kind {
-            Kind::Text | Kind::Menu => LineEnds::AsWritten,
+            Kind::Text | Kind::Menu | Kind::Field => LineEnds::AsWritten,
             Kind::Generated | Kind::Terminal => LineEnds::Filled,
         };
         selection::text_of(&self.laid, span, ends)
@@ -224,6 +230,10 @@ pub struct BoxView {
     pub horizontal_scrollbar: Option<Scrollbar>,
     /// The text drawn as selected.
     pub selection: Option<Span>,
+    /// The cell of a focused text field's cursor, when it is in view.
+    pub caret: Option<(usize, usize)>,
+    /// What the bottom border says, the longest first: the first that fits is drawn.
+    hints: Vec<String>,
     resizable: bool,
 }
 
@@ -238,6 +248,8 @@ pub struct BoxSpec<'a> {
     pub horizontal_scroll: f64,
     pub vertical_scroll: f64,
     pub resizable: bool,
+    /// Whether the box has the keys.
+    pub focused: bool,
 }
 
 /// `chars` cut to `width` columns, the last one replaced by `…` when anything was cut.
@@ -287,6 +299,77 @@ fn window(chars: &[StyledGlyph], skip: usize, width: usize) -> Vec<StyledGlyph> 
     out
 }
 
+/// The rows of `field` in an area `width` columns wide, and the row and column of its cursor
+/// while it has one: when the field has the keys and takes text. The last column is the cursor's,
+/// so it has a cell after a row that is full.
+fn field_rows(
+    field: &Field,
+    width: usize,
+    style: BoxStyle,
+    focused: bool,
+) -> (Vec<LaidRow>, Option<(usize, usize)>) {
+    let editor = &field.editor;
+    let columns = width.saturating_sub(1);
+    let rows = editor.rows(columns);
+    let caret = (focused && field.takes_text()).then(|| editor.cursor_cell(&rows));
+    let mut dim = style.body;
+    dim.attrs.insert(Attrs::DIM);
+    let mut shown: Vec<Vec<StyledGlyph>> = match &field.settings.placeholder {
+        Some(placeholder) if editor.text().is_empty() => placeholder
+            .lines()
+            .flat_map(|line| wrap_at(&styled_glyphs(line, dim), columns.max(1)))
+            .map(|(_, row)| row)
+            .collect(),
+        _ => {
+            let body = if field.sending.is_some() {
+                dim
+            } else {
+                style.body
+            };
+            let glyphs_of = |row: &crate::text_field::Row| {
+                let mut glyphs = Vec::new();
+                for cell in row.cells.iter().filter(|cell| cell.columns > 0) {
+                    // A tab is as many blanks as it takes columns.
+                    let blanks = cell.columns - cell.glyph.width();
+                    glyphs.push(StyledGlyph {
+                        glyph: cell.glyph.clone(),
+                        style: body,
+                        link: None,
+                    });
+                    glyphs.extend((0..blanks).map(|_| StyledGlyph::from_char(' ', body)));
+                }
+                glyphs
+            };
+            rows.iter().map(glyphs_of).collect()
+        }
+    };
+    if shown.is_empty() {
+        shown.push(Vec::new());
+    }
+    if let Some((row, column)) = caret {
+        let mut passed = 0;
+        let under = shown[row].iter_mut().find(|glyph| {
+            passed += glyph.width();
+            passed > column
+        });
+        match under {
+            Some(glyph) => glyph.style.attrs.insert(Attrs::REVERSE),
+            None => {
+                let mut blank = StyledGlyph::from_char(' ', style.body);
+                blank.style.attrs.insert(Attrs::REVERSE);
+                shown[row].push(blank);
+            }
+        }
+    }
+    let laid = |(row, glyphs)| LaidRow {
+        glyphs,
+        lead: 0,
+        at: spot(row, 0),
+        choice: None,
+    };
+    (shown.into_iter().enumerate().map(laid).collect(), caret)
+}
+
 /// Where text, menus and generated content go in a box at `outer`: inside its border, less its
 /// padding. `None` when nothing fits.
 pub fn content_area(outer: &Bounds, padding: Sides) -> Option<Bounds> {
@@ -328,6 +411,8 @@ impl BoxView {
             vertical_scrollbar: None,
             horizontal_scrollbar: None,
             selection: None,
+            caret: None,
+            hints: Vec::new(),
             resizable: spec.resizable && has_border,
         };
         if let Some(inner) = inner {
@@ -366,6 +451,7 @@ impl BoxView {
         let (kind, area) = match spec.content {
             Content::Nothing => return,
             Content::Terminal(..) => (Kind::Terminal, Some(inner)),
+            Content::Field(_) => (Kind::Field, inner.inset(style.padding)),
             Content::Menu(_) => (Kind::Menu, inner.inset(style.padding)),
             Content::Text(_) => (Kind::Text, inner.inset(style.padding)),
             Content::Generated(_) => (Kind::Generated, inner.inset(style.padding)),
@@ -373,10 +459,9 @@ impl BoxView {
         let Some(area) = area else {
             return;
         };
-        let overflow = if kind == Kind::Terminal {
-            Overflow::Scroll
-        } else {
-            style.overflow
+        let overflow = match kind {
+            Kind::Terminal | Kind::Field => Overflow::Scroll,
+            _ => style.overflow,
         };
 
         // Every row of content, before scrolling: its characters and the choice it belongs to.
@@ -408,7 +493,7 @@ impl BoxView {
                     )
                 })
                 .collect(),
-            Content::Nothing => unreachable!("handled above"),
+            Content::Field(_) | Content::Nothing => Vec::new(),
         };
         let entry_widths: Vec<usize> = match &spec.content {
             Content::Menu(choices) => choices
@@ -420,7 +505,23 @@ impl BoxView {
                 .collect(),
             _ => Vec::new(),
         };
-        let lines: Vec<LaidRow> = if overflow == Overflow::Wrap {
+        let mut caret = None;
+        let lines: Vec<LaidRow> = if let Content::Field(field) = spec.content {
+            let (rows, at) = field_rows(field, area.width(), style, spec.focused);
+            caret = at;
+            if spec.focused || field.sending.is_some() {
+                self.hints = field.hints();
+            }
+            self.selection = field.editor.selection().map(|range| {
+                let rows = field.editor.rows(area.width().saturating_sub(1));
+                let place = |at| {
+                    let (row, column) = cell_of(&rows, at);
+                    spot(row, column)
+                };
+                place(range.start)..place(range.end)
+            });
+            rows
+        } else if overflow == Overflow::Wrap {
             entries
                 .into_iter()
                 .enumerate()
@@ -541,7 +642,12 @@ impl BoxView {
                 offset: body.offset_y,
             });
         }
-        if overflow == Overflow::Scroll && kind != Kind::Terminal && body.max_offset_x() > 0 {
+        self.caret = caret.and_then(|(row, column): (usize, usize)| {
+            let y = area.top() + row.checked_sub(body.offset_y)?;
+            (y <= area.bottom()).then_some((area.left() + column, y))
+        });
+        let sideways = !matches!(kind, Kind::Terminal | Kind::Field);
+        if overflow == Overflow::Scroll && sideways && body.max_offset_x() > 0 {
             self.horizontal_scrollbar = Some(Scrollbar {
                 start: inner.left(),
                 track: inner.width(),
@@ -647,7 +753,11 @@ impl BoxView {
                     let char_style = if selected {
                         let mut marked = super::theme::palette().selection;
                         marked.attrs = c.style.attrs;
-                        marked.attrs.remove(super::screen::Attrs::REVERSE);
+                        // A program's reverse video would undo the mark; a field's is its cursor,
+                        // which shows in the selection too.
+                        if body.kind != Kind::Field {
+                            marked.attrs.remove(Attrs::REVERSE);
+                        }
                         marked
                     } else if hovered {
                         style.menu_hovered
@@ -731,6 +841,12 @@ impl BoxView {
         buffer.put_char(o.left(), o.bottom(), '└', border, limit);
         let corner = if self.resizable { '⋱' } else { '┘' };
         buffer.put_char(o.right(), o.bottom(), corner, border, limit);
+        // Room between the corners, keeping one border cell on each side.
+        let room = o.width().saturating_sub(4);
+        let hints = self.hints.iter().map(|hint| format!(" {} ", hint));
+        if let Some(hint) = hints.into_iter().find(|hint| text_width(hint) <= room) {
+            buffer.put_str(o.left() + 2, o.bottom(), &hint, border, limit - 1);
+        }
     }
 }
 
@@ -767,6 +883,7 @@ mod tests {
             horizontal_scroll: scroll.0,
             vertical_scroll: scroll.1,
             resizable: true,
+            focused: false,
         })
     }
 
@@ -968,6 +1085,7 @@ mod tests {
             horizontal_scroll: 0.0,
             vertical_scroll: 0.0,
             resizable: false,
+            focused: false,
         });
         let rows = render(&v, 20, 5);
         assert!(rows[1].starts_with("│   Alpha "), "{:?}", rows);
@@ -1000,6 +1118,7 @@ mod tests {
             horizontal_scroll: 0.0,
             vertical_scroll: 0.0,
             resizable: false,
+            focused: false,
         });
         let rows = render(&v, 14, 5);
         assert_eq!(rows[1], "│ ► one two  │");
@@ -1094,6 +1213,7 @@ mod tests {
                 horizontal_scroll: 0.0,
                 vertical_scroll: 0.0,
                 resizable: false,
+                focused: false,
             });
             assert_eq!(render(&v, 20, 3)[0], expected);
         }
@@ -1120,6 +1240,7 @@ mod tests {
             horizontal_scroll: 0.0,
             vertical_scroll: 0.0,
             resizable: false,
+            focused: false,
         })
     }
 

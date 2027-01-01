@@ -2,6 +2,7 @@
 //! knows whether a run (a script or PTY process) is currently feeding it.
 
 use crate::model::choice::Choice;
+use crate::model::field::Field;
 use crate::terminal::{RowOrigin, SharedEmulator};
 use std::fmt;
 
@@ -27,6 +28,9 @@ pub enum RunOrigin {
     Keypress { box_id: String, key: String },
     /// A process started with the socket API's `spawn_pty_process` for `box_id`.
     SocketSpawn { box_id: String },
+    /// The script the text of `box_id`'s text field is sent to. Its output is not shown in any
+    /// box; the last line of a failure is told in a notice.
+    TextField { box_id: String },
     /// An app- or layout-level `on_keypress` handler. Its output is not shown in any box; a
     /// failure is reported as a notice.
     GlobalKeypress { scope: String, key: String },
@@ -39,6 +43,7 @@ impl RunOrigin {
             RunOrigin::BoxScript { box_id }
             | RunOrigin::Choice { box_id, .. }
             | RunOrigin::Keypress { box_id, .. }
+            | RunOrigin::TextField { box_id }
             | RunOrigin::SocketSpawn { box_id } => Some(box_id),
             RunOrigin::GlobalKeypress { .. } => None,
         }
@@ -58,6 +63,7 @@ impl RunOrigin {
                 format!("{}/key:{}:{}", target_box, box_id, key)
             }
             RunOrigin::SocketSpawn { box_id } => format!("{}/spawn:{}", target_box, box_id),
+            RunOrigin::TextField { box_id } => format!("{}/sent:{}", target_box, box_id),
             RunOrigin::GlobalKeypress { scope, key } => {
                 format!("{}/global:{}:{}", target_box, scope, key)
             }
@@ -75,6 +81,8 @@ pub enum StreamKind {
     File,
     /// The box's `choices` menu.
     Choices,
+    /// The box's `text_field`.
+    Field,
     /// Output of runs of one origin.
     Run(RunOrigin),
     /// Content pushed through the socket API with `replace_box_content` targeting `socket`.
@@ -125,6 +133,8 @@ pub struct Stream {
     pub emulator: Option<SharedEmulator>,
     /// For a terminal, where each row of the content is in the terminal's text.
     pub origins: Vec<RowOrigin>,
+    /// The text field of a `Field` stream; `None` for every other kind.
+    pub field: Option<Box<Field>>,
 }
 
 impl Stream {
@@ -140,6 +150,7 @@ impl Stream {
             terminal: false,
             emulator: None,
             origins: Vec::new(),
+            field: None,
         }
     }
 
@@ -155,6 +166,7 @@ impl Stream {
             terminal: false,
             emulator: None,
             origins: Vec::new(),
+            field: None,
         }
     }
 
@@ -170,6 +182,15 @@ impl Stream {
             terminal: false,
             emulator: None,
             origins: Vec::new(),
+            field: None,
+        }
+    }
+
+    pub fn field(id: String, label: String, field: Field) -> Self {
+        Stream {
+            kind: StreamKind::Field,
+            field: Some(Box::new(field)),
+            ..Stream::content(id, label, Vec::new())
         }
     }
 
@@ -185,6 +206,7 @@ impl Stream {
             terminal,
             emulator: None,
             origins: Vec::new(),
+            field: None,
         }
     }
 
@@ -200,15 +222,18 @@ impl Stream {
             terminal: false,
             emulator: None,
             origins: Vec::new(),
+            field: None,
         }
     }
 
     /// Whether the tab of this stream, shown in box `owner`, has a close button.
-    /// Configuration-defined content, files and menus, and a box's own script output, stay for
+    /// Configuration-defined content, files, menus and text fields, and a box's own script output, stay for
     /// the life of the box.
     pub fn is_closeable(&self, owner: &str) -> bool {
         match &self.kind {
-            StreamKind::Content | StreamKind::File | StreamKind::Choices => false,
+            StreamKind::Content | StreamKind::File | StreamKind::Choices | StreamKind::Field => {
+                false
+            }
             StreamKind::Run(RunOrigin::BoxScript { box_id }) => box_id != owner,
             StreamKind::Run(_) | StreamKind::Socket => true,
         }

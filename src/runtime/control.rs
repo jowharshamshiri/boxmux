@@ -62,6 +62,15 @@ impl<D: Display> Runtime<D> {
                         .write_input(input.as_bytes())
                 })
                 .map(|_| Reply::ok()),
+            SocketFunction::QueryTextField { box_id } => {
+                self.field_state(&box_id).map(Reply::with_result)
+            }
+            SocketFunction::SetTextField { box_id, text } => {
+                self.set_field_text(&box_id, &text).map(|_| Reply::ok())
+            }
+            SocketFunction::SubmitTextField { box_id } => {
+                self.submit_field(&box_id).map(|_| Reply::ok())
+            }
             // The socket serves a subscription itself, keeping its connection; it never
             // reaches here as a command answered once.
             SocketFunction::Subscribe => Err(
@@ -174,6 +183,7 @@ impl<D: Display> Runtime<D> {
             mode: muxbox.execution_mode,
             terminal_size: None,
             environment: Vec::new(),
+            input: None,
         })
     }
 
@@ -234,6 +244,8 @@ impl<D: Display> Runtime<D> {
                 new_box.id, box_id
             ));
         }
+        // A field the replacement does not keep leaves its text in its draft.
+        self.save_drafts();
         // Where each shown box is scrolled, in rows and columns, before it is replaced.
         let old_offsets: HashMap<String, (usize, usize)> = self
             .views()
@@ -287,6 +299,7 @@ impl<D: Display> Runtime<D> {
                     }
                 }
             }
+            Self::keep_field(previous, replacement);
             if let Some(kept) = keep_menu_reading(previous, replacement) {
                 kept_menus.push((id.clone(), kept));
             }
@@ -309,6 +322,7 @@ impl<D: Display> Runtime<D> {
             self.files.forget(id);
         }
         self.sync_file_boxes();
+        self.load_drafts();
         self.ctx.app.invalidate_layout_cache();
         for (id, kept) in kept_menus {
             self.restore_menu_scroll(&id, kept, old_offsets.get(&id).copied());
@@ -373,12 +387,14 @@ impl<D: Display> Runtime<D> {
             Ok(())
         })?;
         self.sync_file_boxes();
+        self.load_drafts();
         self.ctx.app.invalidate_layout_cache();
         self.activate_layout_runs();
         Ok(Reply::ok())
     }
 
     fn remove_box(&mut self, box_id: &str) -> Result<Reply, String> {
+        self.save_drafts();
         let layout_id = self
             .ctx
             .app
@@ -469,6 +485,7 @@ impl<D: Display> Runtime<D> {
                 mode: ExecutionMode::Pty,
                 terminal_size: None,
                 environment: Vec::new(),
+                input: None,
             },
             "Terminal",
             true,

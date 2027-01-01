@@ -10,6 +10,7 @@ pub mod pty;
 
 mod confirm;
 mod control;
+pub(crate) mod fields;
 mod files;
 mod input;
 mod runs;
@@ -80,6 +81,12 @@ enum Drag {
     Press(select::Press),
     /// Selecting text.
     Select { box_id: String },
+    /// Selecting in a text field, from the character, word or line pressed.
+    Field {
+        box_id: String,
+        from: std::ops::Range<usize>,
+        unit: crate::text_field::Unit,
+    },
 }
 
 /// What a periodic refresh does.
@@ -118,6 +125,14 @@ pub struct Runtime<D: Display> {
     untabbed: HashMap<RunId, PendingTab>,
     /// The programs that subscribed to the events over the control socket.
     subscribers: Subscribers,
+    /// The texts on their way from a field to its script, with the draft each was kept in.
+    sent: HashMap<RunId, Option<String>>,
+    /// The folder relative paths of the configuration are in.
+    base_dir: PathBuf,
+    /// When the last piece of a paste that came as key presses did.
+    last_paste: Option<Instant>,
+    /// Whether the terminal was asked to tell keys apart, as it is while a field has the keys.
+    keys_told_apart: bool,
     pointer: Option<(u16, u16)>,
     button_down: bool,
     drag: Option<Drag>,
@@ -172,7 +187,7 @@ impl<D: Display> Runtime<D> {
             environment.push(("BOXMUX_SOCKET".to_string(), socket));
         }
         let executor = Executor::new(sender.clone(), ctx.app.shell, libs, environment);
-        let files = FileBoxes::new(sender.clone(), base_dir);
+        let files = FileBoxes::new(sender.clone(), base_dir.clone());
         let mut runtime = Runtime {
             ctx,
             display,
@@ -184,6 +199,10 @@ impl<D: Display> Runtime<D> {
             last_spec: HashMap::new(),
             untabbed: HashMap::new(),
             subscribers: Subscribers::default(),
+            sent: HashMap::new(),
+            base_dir,
+            last_paste: None,
+            keys_told_apart: false,
             pointer: None,
             button_down: false,
             drag: None,
@@ -205,6 +224,7 @@ impl<D: Display> Runtime<D> {
             log::warn!("cannot read the terminal's size: {}", e);
         }
         runtime.sync_file_boxes();
+        runtime.load_drafts();
         runtime
     }
 
@@ -225,6 +245,7 @@ impl<D: Display> Runtime<D> {
         if resized {
             self.frame = None;
             self.resize_terminals();
+            self.reveal_after_resize();
         }
         Ok(true)
     }
@@ -260,6 +281,8 @@ impl<D: Display> Runtime<D> {
             }
             self.tick(Instant::now());
         }
+        // What was typed since the last frame.
+        self.save_drafts();
         Ok(())
     }
 
@@ -315,6 +338,7 @@ impl<D: Display> Runtime<D> {
     pub fn handle(&mut self, event: Event) {
         match event {
             Event::Input(input) => self.handle_input(input),
+            Event::Burst(events) => self.handle_burst(events),
             Event::InputFailed(reason) => {
                 log::error!("reading the terminal failed: {}", reason);
                 self.quit = true;
@@ -349,6 +373,8 @@ impl<D: Display> Runtime<D> {
             self.quit = true;
             return;
         }
+        // Leaving full-screen mode gave the keys back.
+        self.keys_told_apart = false;
         self.redraw_whole();
     }
 
@@ -476,6 +502,8 @@ impl<D: Display> Runtime<D> {
 
     /// Draws a frame if anything changed since the last one.
     fn render(&mut self) {
+        // Before the frame that shows it, so what is seen on screen is on disk.
+        self.save_drafts();
         match self.fit_screen() {
             Ok(true) => {}
             // Nothing can be drawn until the terminal has cells again.
@@ -488,7 +516,10 @@ impl<D: Display> Runtime<D> {
         }
         if self.boxes_moved {
             self.resize_terminals();
+            self.reveal_after_resize();
         }
+        self.reveal_cursors();
+        self.tell_keys_apart();
         let screen = self.ctx.app.screen();
         if let Err(e) = self.display.reassert_modes() {
             log::warn!("cannot re-establish terminal modes: {}", e);
@@ -530,6 +561,11 @@ impl<D: Display> Runtime<D> {
             self.quit = true;
             return;
         }
+        if let Some((x, y)) = self.input_cursor(&views) {
+            if let Err(e) = self.display.place_cursor(x, y) {
+                log::warn!("cannot place the cursor: {}", e);
+            }
+        }
         let title = self
             .ctx
             .app
@@ -547,6 +583,17 @@ impl<D: Display> Runtime<D> {
         self.frame = Some(buffer);
         self.last_present = Some(Instant::now());
         self.dirty = false;
+    }
+
+    /// Asks the terminal to tell keys apart while a text field has the keys, and only then.
+    fn tell_keys_apart(&mut self) {
+        let wanted = self.focused_field().is_some();
+        if wanted != self.keys_told_apart {
+            self.keys_told_apart = wanted;
+            if let Err(e) = self.display.tell_keys_apart(wanted) {
+                log::warn!("cannot change how the terminal sends keys: {}", e);
+            }
+        }
     }
 
     /// What the periodic refresh of `box_id` does and how often, from the configuration: a box

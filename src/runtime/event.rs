@@ -10,6 +10,8 @@ use crossbeam_channel::{Receiver, Sender};
 pub enum Event {
     /// A terminal event read by the input thread.
     Input(crossterm::event::Event),
+    /// Terminal events that came together, from a console that reports a paste as key presses.
+    Burst(Vec<crossterm::event::Event>),
     /// The input thread stopped because reading the terminal failed.
     InputFailed(String),
     /// A process signal (or the Windows console equivalent).

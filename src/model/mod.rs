@@ -3,6 +3,7 @@ pub mod appearance;
 pub mod bounds;
 pub mod choice;
 pub mod common;
+pub mod field;
 pub mod layout;
 pub mod muxbox;
 pub mod stream;

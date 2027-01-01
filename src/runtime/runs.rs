@@ -111,6 +111,7 @@ impl<D: Display> Runtime<D> {
                 mode,
                 terminal_size: None,
                 environment: Vec::new(),
+                input: None,
             },
             &label,
             reveal,
@@ -214,6 +215,7 @@ impl<D: Display> Runtime<D> {
                 mode: choice.execution_mode,
                 terminal_size: None,
                 environment,
+                input: None,
             },
             &label,
             // A choice's output never takes the box's view; its terminal does.
@@ -246,6 +248,7 @@ impl<D: Display> Runtime<D> {
                 mode: ExecutionMode::Thread,
                 terminal_size: None,
                 environment: Vec::new(),
+                input: None,
             },
             key,
             true,
@@ -285,6 +288,7 @@ impl<D: Display> Runtime<D> {
             mode: ExecutionMode::Immediate,
             terminal_size: None,
             environment,
+            input: None,
         };
         self.executor.start(spec, String::new())
     }
@@ -425,6 +429,10 @@ impl<D: Display> Runtime<D> {
                 end,
             });
         }
+        if let RunOrigin::TextField { box_id } = &active.origin {
+            self.finish_sending(run, box_id, &status, output);
+            return;
+        }
         if active.target_box.is_empty() {
             // The output was discarded: only a failure is told.
             if status.is_error() {
@@ -530,7 +538,9 @@ impl<D: Display> Runtime<D> {
                 .and_then(|choices| choices.iter().find(|c| &c.id == choice_id))
                 .and_then(|c| c.append_output)
                 .unwrap_or(false),
-            RunOrigin::SocketSpawn { .. } | RunOrigin::GlobalKeypress { .. } => false,
+            RunOrigin::SocketSpawn { .. }
+            | RunOrigin::TextField { .. }
+            | RunOrigin::GlobalKeypress { .. } => false,
         }
     }
 
@@ -668,6 +678,7 @@ fn describe_origin(origin: &RunOrigin) -> String {
             format!("the {} handler of box '{}'", key, box_id)
         }
         RunOrigin::SocketSpawn { box_id } => format!("the process spawned in box '{}'", box_id),
+        RunOrigin::TextField { box_id } => format!("the script of text field '{}'", box_id),
         RunOrigin::GlobalKeypress { key, .. } => format!("the {} handler", key),
     }
 }
@@ -680,6 +691,14 @@ fn describe_failure(status: &StreamStatus) -> String {
         StreamStatus::Idle | StreamStatus::Running | StreamStatus::Killed => {
             unreachable!("only a failed status is described, not {:?}", status)
         }
+    }
+}
+
+/// How a run ended that did not do what it was for, whatever its status.
+pub(super) fn describe_end(status: &StreamStatus) -> String {
+    match status {
+        StreamStatus::Killed => "its script was stopped".to_string(),
+        status => format!("its script {}", describe_failure(status)),
     }
 }
 

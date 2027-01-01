@@ -59,6 +59,7 @@ fn child() {
             mode,
             terminal_size: Some(TerminalSize { rows: 10, cols: 40 }),
             environment: Vec::new(),
+            input: None,
         };
         executor
             .start(spec, "out".to_string())

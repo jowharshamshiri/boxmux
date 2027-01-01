@@ -77,6 +77,9 @@ See the [Configuration Reference](configuration.md).
 - A menu replaced over the control socket keeps the selected entry, by id, and its scroll.
 - A choice with `confirm` asks first, in a window over the layout with its own text and
   answers, and runs only on an answer that does not cancel.
+- A `text_field` is a box to write in, over several lines, with undo, selection, word moves and
+  paste; its text goes to a script whole when it is sent, and is kept in a draft file until
+  then.
 - A choice with `copy` copies its label (`copy: true`) or a declared text to the clipboard
   through the terminal (OSC 52) instead of running a script, and a notice says what it copied.
 - `hot_keys` bind key names to choice ids; `on_keypress` binds key names to scripts in the
@@ -137,7 +140,8 @@ See [Data Visualization](data-visualization.md) and [Plugin System](plugin-syste
 - Commands: `replace_box_content`, `replace_box_script`, `stop_box_refresh`,
   `start_box_refresh`, `replace_box`, `add_box`, `remove_box`, `switch_active_layout`,
   `redraw_screen`, `spawn_pty_process`, `kill_pty_process`, `restart_pty_process`, `query_pty_status`,
-  `send_pty_input` and `send_signal` (Unix only).
+  `send_pty_input`, `query_text_field`, `set_text_field`, `submit_text_field` and `send_signal`
+  (Unix only).
 - `replace_box_content` writes to the box's socket tab, or with `target: content` replaces
   the box's own content in place.
 - Each is available as a `boxmux` subcommand and as a JSON request. Boxes added or replaced

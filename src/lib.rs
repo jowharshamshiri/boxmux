@@ -11,6 +11,7 @@ pub mod socket;
 pub mod table;
 pub mod terminal;
 pub mod text;
+pub mod text_field;
 pub mod upgrade;
 pub mod utils;
 pub mod validation;

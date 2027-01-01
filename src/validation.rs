@@ -323,6 +323,40 @@ pub fn validate_semantics(app: &App) -> Result<(), Vec<ValidationError>> {
                 "must be at least 1 millisecond".into(),
             );
         }
+        if let Some(field) = &muxbox.text_field {
+            let others = [
+                (muxbox.content.is_some(), "content"),
+                (muxbox.file.is_some(), "file"),
+                (muxbox.choices.is_some(), "choices"),
+                (muxbox.script.is_some(), "script"),
+                (
+                    muxbox.children.as_ref().is_some_and(|c| !c.is_empty()),
+                    "children",
+                ),
+                (muxbox.chart_type.is_some(), "chart_type"),
+                (muxbox.plugin_component.is_some(), "plugin_component"),
+                (
+                    muxbox.table_data.is_some() || muxbox.table_config.is_some(),
+                    "table_data/table_config",
+                ),
+            ];
+            for (_, name) in others.iter().filter(|(set, _)| *set) {
+                error(
+                    format!("{}.{}", location, name),
+                    "a box with a text_field shows nothing else of its own".into(),
+                );
+            }
+            let script = field.script.iter().flatten();
+            if script.clone().all(|line| line.trim().is_empty()) {
+                error(
+                    format!("{}.text_field.script", location),
+                    "the script the text is sent to is empty".into(),
+                );
+            }
+            if let Err(problem) = crate::runtime::fields::check_submit_key(field.submit_key()) {
+                error(format!("{}.text_field.submit_key", location), problem);
+            }
+        }
         if muxbox.follow.is_some() && muxbox.file.is_none() {
             error(
                 format!("{}.follow", location),
@@ -578,6 +612,11 @@ mod tests {
             struct_fields::<crate::table::TableSettings>(),
             "table_config"
         );
+        assert_eq!(
+            schema_properties(&definitions["text_field"]),
+            struct_fields::<crate::model::field::TextFieldSettings>(),
+            "text_field"
+        );
     }
 
     fn semantic_errors(yaml: &str) -> Vec<String> {
@@ -717,6 +756,57 @@ app:
                 format!("{at}[3].emit: an emit choice only tells the control socket's subscribers it was selected and does nothing else; this one also copies text"),
             ]
         );
+    }
+
+    #[test]
+    fn a_text_field_is_alone_in_its_box_and_has_a_script_and_a_key_it_can_be_sent_with() {
+        let errors = |settings: &str, beside: &str| {
+            semantic_errors(&format!(
+                r#"
+app:
+  layouts:
+    - id: main
+      root: true
+      children:
+        - id: note
+          position: {{x1: 0%, y1: 0%, x2: 100%, y2: 100%}}
+          text_field: {settings}
+          {beside}
+"#
+            ))
+        };
+        assert_eq!(errors("{script: [cat]}", ""), Vec::<String>::new());
+        let at = "app.layouts[0] ('main').children[0] ('note')";
+        assert_eq!(
+            errors("{script: [cat]}", "content: text"),
+            vec![format!(
+                "{at}.content: a box with a text_field shows nothing else of its own"
+            )]
+        );
+        assert_eq!(
+            errors("{script: [' ']}", ""),
+            vec![format!(
+                "{at}.text_field.script: the script the text is sent to is empty"
+            )]
+        );
+        for key in ["Ctrl+s", "F2", "Alt+Enter", "enter"] {
+            let settings = format!("{{script: [cat], submit_key: {key}}}");
+            assert_eq!(errors(&settings, ""), Vec::<String>::new(), "{key}");
+        }
+        for (key, why) in [
+            ("a", "a key that types a character cannot send the text"),
+            ("Ctrl+j", "starts a new line"),
+            ("'Ctrl+]'", "leaves the field"),
+            ("Tab", "moves the focus"),
+            ("Ctrl+Entr", "is not a key"),
+        ] {
+            let settings = format!("{{script: [cat], submit_key: {key}}}");
+            let found = errors(&settings, "");
+            assert!(
+                found.len() == 1 && found[0].contains(why),
+                "{key}: {found:?}"
+            );
+        }
     }
 
     #[test]

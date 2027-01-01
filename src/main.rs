@@ -200,6 +200,22 @@ fn cli() -> Command {
                 .arg(Arg::new("input").required(true)),
         )
         .subcommand(
+            Command::new("query_text_field")
+                .about("Give the text of a box's text field, as JSON")
+                .arg(box_id_arg()),
+        )
+        .subcommand(
+            Command::new("set_text_field")
+                .about("Put text in a box's text field")
+                .arg(box_id_arg())
+                .arg(Arg::new("text").required(true)),
+        )
+        .subcommand(
+            Command::new("submit_text_field")
+                .about("Send the text of a box's text field, as its submit key does")
+                .arg(box_id_arg()),
+        )
+        .subcommand(
             Command::new("send_signal")
                 .about("Send a signal to the process in a box's visible tab")
                 .arg(box_id_arg())
@@ -343,6 +359,32 @@ fn parse_box(json: &str) -> Result<BoxDefinition, String> {
     json.parse().map_err(|e| format!("invalid box: {}", e))
 }
 
+/// The terminal's next event.
+#[cfg(unix)]
+fn read_input() -> std::io::Result<Event> {
+    crossterm::event::read().map(Event::Input)
+}
+
+/// The terminal's next event, and for a key the events that come right behind it: the console
+/// reports a paste as the keys of its characters, all at once.
+#[cfg(windows)]
+fn read_input() -> std::io::Result<Event> {
+    /// Longer than it takes the console to hand over the next key of a paste, and shorter than
+    /// anyone takes between two keys.
+    const TOGETHER: std::time::Duration = std::time::Duration::from_millis(2);
+    /// The most events taken at once, so a long paste shows as it comes.
+    const MOST: usize = 4096;
+    let first = crossterm::event::read()?;
+    if !matches!(first, crossterm::event::Event::Key(_)) {
+        return Ok(Event::Input(first));
+    }
+    let mut events = vec![first];
+    while events.len() < MOST && crossterm::event::poll(TOGETHER)? {
+        events.push(crossterm::event::read()?);
+    }
+    Ok(Event::Burst(events))
+}
+
 /// Prints the events of the instance listening on `socket`, one line each, as they come, until
 /// it ends. It says on stderr once it is subscribed, so the lines on stdout are the events alone.
 fn subscribe(socket: &str) -> Result<(), String> {
@@ -413,6 +455,16 @@ fn control(socket: &str, name: &str, args: &ArgMatches) -> Result<(), String> {
         "send_pty_input" => SocketFunction::SendPtyInput {
             box_id: arg(args, "box_id"),
             input: arg(args, "input"),
+        },
+        "query_text_field" => SocketFunction::QueryTextField {
+            box_id: arg(args, "box_id"),
+        },
+        "set_text_field" => SocketFunction::SetTextField {
+            box_id: arg(args, "box_id"),
+            text: arg(args, "text"),
+        },
+        "submit_text_field" => SocketFunction::SubmitTextField {
+            box_id: arg(args, "box_id"),
         },
         "send_signal" => SocketFunction::SendSignal {
             box_id: arg(args, "box_id"),
@@ -526,8 +578,8 @@ fn run(matches: &ArgMatches, socket: &str) -> Result<(), String> {
     std::thread::Builder::new()
         .name("input".into())
         .spawn(move || loop {
-            let event = match crossterm::event::read() {
-                Ok(event) => Event::Input(event),
+            let event = match read_input() {
+                Ok(event) => event,
                 Err(e) => Event::InputFailed(e.to_string()),
             };
             let failed = matches!(event, Event::InputFailed(_));

@@ -15,6 +15,7 @@ description: Mouse and keyboard interaction in BoxMux - focus, menus, tabs, scro
 - [Hover Highlighting](#hover-highlighting)
 - [Overlapping Boxes](#overlapping-boxes)
 - [Terminal Boxes](#terminal-boxes)
+- [Writing Text](#writing-text)
 - [Copying Text](#copying-text)
 - [Notices](#notices)
 - [Practical Example](#practical-example)
@@ -225,12 +226,40 @@ A box whose shown tab is a running terminal program (`execution_mode: Pty`, or a
 - If the program has turned on mouse reporting (as `htop`, `vim` with `mouse=a`, or `mc` do), mouse clicks, drags and wheel events inside the terminal area go to the program, with coordinates relative to the box. A drag that starts in the program stays with it until the button is released. Otherwise the mouse acts on BoxMux as usual, and the wheel scrolls the terminal's scrollback.
 - The top border and the resize corner still belong to BoxMux, so the box can be moved and resized. The program is told the new size.
 
+## Writing Text
+
+A box with a [`text_field`](configuration.md#text-fields) is a field to write in. While it has the focus its bottom border says how to send the text, start a new line and leave.
+
+| Key | In a text field |
+|-----|-----------------|
+| Arrows | Move by character, and by row as shown |
+| Ctrl or Alt with Left / Right, Alt+B / Alt+F | Move by word |
+| Home / End, Ctrl+A / Ctrl+E | Start / end of the row |
+| Ctrl+Home / Ctrl+End, PageUp / PageDown | Start / end of the text, a page |
+| Shift with any of these | Select |
+| Backspace / Delete | Erase, over line ends too |
+| Ctrl+W, Alt+Backspace, Ctrl+Backspace | Erase the word before |
+| Alt+D, Ctrl+Delete | Erase the word after |
+| Ctrl+U / Ctrl+K | Erase to the start / end of the line |
+| Ctrl+Z or Ctrl+_ / Ctrl+Y | Undo / redo |
+| Ctrl+C / Ctrl+X | Copy the selection, or all of the text / cut the selection |
+| Enter | Send |
+| Ctrl+J, Alt+Enter, Shift+Enter | Start a new line |
+| Tab / Shift+Tab | Move the focus to the next / previous box |
+| Ctrl+] | Leave the field, as it leaves a [terminal](pty-features.md#leaving-a-terminal) |
+
+- Every key that types a character types it, `q` included, and on Unix Ctrl+Z does not suspend BoxMux here. A key the field has no use for, such as F5, does what it is bound to.
+- **Ctrl+J starts a new line in every terminal.** Some terminals keep Alt+Enter for themselves: Windows Terminal makes its window full screen with it. Many send Shift+Enter as plain Enter, which sends the text; BoxMux asks the terminal to tell the two apart while a field has the focus, which kitty, Ghostty, foot and the Windows console do.
+- A paste goes in whole, its line breaks with it, and sends nothing. Undo takes it out again as one.
+- A press puts the cursor where it is, a double click selects a word, a triple click a line, and a drag selects. A field copies only when you press Ctrl+C or Ctrl+X, so selecting text to replace leaves the clipboard as it is.
+- Text written right to left is kept, and moved through, in the order it was written. Your terminal decides how it is drawn.
+
 ## Copying Text
 
 ### Selecting and copying text
 
 Drag over text in a box to select it. Letting go copies it to the clipboard, and a notice says
-what was copied. This works in text, charts, tables, menus and terminals:
+what was copied. This works in text, charts, tables, menus and terminals; a [text field](#writing-text) selects to edit, and copies when asked:
 
 | Do | Result |
 |----|--------|

@@ -193,6 +193,9 @@ pub fn views(
             (Some(lines), _) => Content::Generated(lines.clone()),
             (None, Some(stream)) => match &stream.choices {
                 Some(choices) => Content::Menu(choices),
+                None if stream.field.is_some() => {
+                    Content::Field(stream.field.as_deref().expect("checked by the guard"))
+                }
                 None if stream.terminal => Content::Terminal(&stream.content, &stream.origins),
                 None => Content::Text(&stream.content),
             },
@@ -210,6 +213,7 @@ pub fn views(
             horizontal_scroll: muxbox.current_horizontal_scroll(),
             vertical_scroll: muxbox.current_vertical_scroll(),
             resizable: !ctx.config.locked,
+            focused: state.focused,
         }));
     }
     out

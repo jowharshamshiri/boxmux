@@ -11,7 +11,7 @@ use crate::runtime::event::{Event, RunEvent, RunOutcome};
 use crate::runtime::pty::{PtySession, TerminalSize};
 use crossbeam_channel::Sender;
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -33,6 +33,9 @@ pub struct RunSpec {
     pub terminal_size: Option<TerminalSize>,
     /// Variables this run has in its environment beside those every run has.
     pub environment: Vec<(String, String)>,
+    /// What the script reads on its standard input, for a run that is not a terminal; `None` for
+    /// one with no input.
+    pub input: Option<String>,
 }
 
 /// A run that has started and not yet been reported finished.
@@ -133,7 +136,10 @@ impl Executor {
     pub fn start(&mut self, spec: RunSpec, stream_id: String) -> Result<RunId, String> {
         let run = RunId(self.next_id);
         self.next_id += 1;
-        let text = self.shell.script_text(&self.libs, &spec.script);
+        let mut text = self.shell.script_text(&self.libs, &spec.script);
+        if spec.input.is_some() {
+            text.insert_str(0, self.shell.input_prelude());
+        }
         let (program, args) = self.shell.invocation(spec.mode == ExecutionMode::Pty);
         let process = match spec.mode {
             ExecutionMode::Pty => {
@@ -167,6 +173,9 @@ impl Executor {
                     Stdio::piped
                 };
                 command.stdout(output()).stderr(output());
+                if spec.input.is_some() {
+                    command.stdin(Stdio::piped());
+                }
                 for (name, value) in &self.environment {
                     command.env(name, value);
                 }
@@ -174,10 +183,16 @@ impl Executor {
                     command.env(name, value);
                 }
                 command.env("BOXMUX_BOX", &spec.target_box);
-                let child = command
+                let mut child = command
                     .spawn()
                     .map_err(|e| format!("cannot start {}: {}", program, e))?;
                 let tree = ProcessTree::new(child.id());
+                if let (Some(input), Some(stdin)) = (spec.input, child.stdin.take()) {
+                    if let Err(e) = feed(run, input, stdin) {
+                        tree.kill();
+                        return Err(e);
+                    }
+                }
                 if let Err(e) =
                     spawn_waiter(run, child, tree.clone(), spec.mode, self.events.clone())
                 {
@@ -238,6 +253,20 @@ impl Drop for Executor {
             active.tree().kill();
         }
     }
+}
+
+/// Writes `input` to a run's standard input and closes it, off this thread: a script may read it
+/// late, or print a lot first. One that ends without reading all of it has what it wanted.
+fn feed(run: RunId, input: String, mut stdin: std::process::ChildStdin) -> Result<(), String> {
+    std::thread::Builder::new()
+        .name(format!("stdin-{}", run))
+        .spawn(move || {
+            if let Err(e) = stdin.write_all(input.as_bytes()) {
+                log::debug!("{} did not read all of its input: {}", run, e);
+            }
+        })
+        .map(|_| ())
+        .map_err(|e| format!("cannot start the thread that writes the input: {}", e))
 }
 
 /// Reads a run's output and waits for it, then reports the outcome. `Thread` runs report each
@@ -371,6 +400,7 @@ mod tests {
             mode,
             terminal_size: Some(TerminalSize { rows: 10, cols: 40 }),
             environment: Vec::new(),
+            input: None,
         }
     }
 

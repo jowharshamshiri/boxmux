@@ -42,6 +42,7 @@ src/
   chart.rs, table.rs charts and tables drawn as text
   plugin.rs          loading plugins through the C ABI
   text.rs            cleaning script output for display
+  text_field.rs      the text of a text field: its cursor, rows, selection and undo
   upgrade/           `boxmux upgrade`: finding, verifying and installing the newest release
 build.rs, build/commit.rs  the commit `boxmux --version` and `--build-info` name, found or given
                            (tested by tests/version.rs)

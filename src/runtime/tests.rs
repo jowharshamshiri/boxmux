@@ -1113,7 +1113,7 @@ fn a_paste_is_bracketed_only_for_programs_that_asked() {
     assert!(plain.contains("got[hello]"), "{}", plain);
 }
 
-use crate::socket::protocol::{ContentTarget, SocketFunction};
+use crate::socket::protocol::{ContentTarget, Notification, SocketFunction};
 
 /// A file in the temporary directory that scripts append to, removed when dropped.
 #[cfg(unix)]
@@ -3343,4 +3343,526 @@ fn today_s_presses_and_drags_outside_of_text_do_what_they_did() {
         (r.display.clipboard.as_deref(), highlighted(&r)),
         (None, vec![])
     );
+}
+
+/// A script that puts what it reads on its standard input in the file `sent`, whole.
+#[cfg(unix)]
+const KEEP_INPUT: &str = "cat > sent.part && mv sent.part sent";
+#[cfg(windows)]
+const KEEP_INPUT: &str = "$t = [Console]::In.ReadToEnd(); [IO.File]::WriteAllText(\"$pwd/sent.part\", $t); Move-Item sent.part sent -Force";
+
+/// A text field over a second box, in a configuration of its own folder.
+struct FieldRig {
+    dir: tempfile::TempDir,
+    r: Runtime<MemoryDisplay>,
+}
+
+impl FieldRig {
+    /// A field with the settings `settings` beside its script, which runs in the rig's folder.
+    fn new(script: &str, settings: &str) -> FieldRig {
+        Self::in_folder(tempfile::tempdir().unwrap(), script, settings)
+    }
+
+    fn in_folder(dir: tempfile::TempDir, script: &str, settings: &str) -> FieldRig {
+        let folder = dir.path().display().to_string();
+        let cd = if cfg!(windows) {
+            format!("Set-Location '{folder}'")
+        } else {
+            format!("cd '{folder}'")
+        };
+        let yaml = format!(
+            r#"
+app:
+  layouts:
+    - id: main
+      root: true
+      children:
+        - id: note
+          title: Note
+          position: {{x1: "0", y1: "0", x2: "43", y2: "7"}}
+          tab_order: 1
+          text_field:
+            script: {}
+            {settings}
+        - id: other
+          title: Other
+          position: {{x1: "0", y1: "10", x2: "43", y2: "15"}}
+          tab_order: 2
+          content: other text
+"#,
+            serde_json::to_string(&[cd.as_str(), script]).unwrap()
+        );
+        let app = load_app_from_str(&yaml, "test.yaml").expect("test configuration loads");
+        let ctx = AppContext::new(app, Config::new(1, false, false).unwrap())
+            .with_yaml_path(dir.path().join("app.yaml"));
+        let (sender, events) = crossbeam_channel::unbounded();
+        let mut r = Runtime::new(ctx, MemoryDisplay::new(60, 20), sender, events, None);
+        r.activate_layout_runs();
+        r.render();
+        FieldRig { dir, r }
+    }
+
+    fn text(&self) -> String {
+        let state = self.r.field_state("note").unwrap();
+        state["text"].as_str().unwrap().to_string()
+    }
+
+    fn sending(&self) -> bool {
+        self.r.field_state("note").unwrap()["sending"] == true
+    }
+
+    fn type_text(&mut self, text: &str) {
+        for c in text.chars() {
+            self.r.handle(key(KeyCode::Char(c), KeyModifiers::NONE));
+        }
+        self.r.render();
+    }
+
+    fn key(&mut self, code: KeyCode, modifiers: KeyModifiers) {
+        self.r.handle(key(code, modifiers));
+        self.r.render();
+    }
+
+    fn paste(&mut self, text: &str) {
+        self.r
+            .handle(Event::Input(TermEvent::Paste(text.to_string())));
+        self.r.render();
+    }
+
+    fn file(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.dir.path().join(name)).ok()
+    }
+
+    /// Waits for the script the text was sent to, and returns what it read.
+    fn sent(&mut self) -> String {
+        pump_until(&mut self.r, "the text to be sent", |r| {
+            r.executor.runs().count() == 0
+        });
+        self.file("sent").expect("the script kept what it read")
+    }
+}
+
+const NONE: KeyModifiers = KeyModifiers::NONE;
+const CTRL: KeyModifiers = KeyModifiers::CONTROL;
+const SHIFT: KeyModifiers = KeyModifiers::SHIFT;
+const ALT: KeyModifiers = KeyModifiers::ALT;
+
+#[test]
+fn text_typed_over_several_lines_is_sent_whole_by_enter_and_the_field_is_empty_again() {
+    let mut f = FieldRig::new(KEEP_INPUT, "");
+    f.type_text("first q");
+    f.key(KeyCode::Char('j'), CTRL);
+    f.type_text("second");
+    f.key(KeyCode::Enter, ALT);
+    f.key(KeyCode::Enter, SHIFT);
+    f.type_text("é日本 :");
+    assert!(!f.r.quit, "q is a letter here");
+    assert_eq!(f.text(), "first q\nsecond\n\né日本 :");
+    f.key(KeyCode::Enter, NONE);
+    assert!(f.sending());
+    // While it is on its way it is not edited.
+    f.type_text("x");
+    assert_eq!(f.text(), "first q\nsecond\n\né日本 :");
+    assert_eq!(f.sent(), "first q\nsecond\n\né日本 :");
+    assert_eq!((f.text().as_str(), f.sending()), ("", false));
+}
+
+/// Each key that moves, selects or deletes in a field, from a text with the cursor at `|`.
+#[test]
+fn each_key_of_a_field_does_what_the_help_says() {
+    use KeyCode::*;
+    let text = "one two\nthree four\nfive";
+    // The cursor starts after "three ", at byte 14.
+    for (code, modifiers, expected) in [
+        (Left, NONE, "one two\nthree| four\nfive"),
+        (Right, NONE, "one two\nthree f|our\nfive"),
+        (Up, NONE, "one tw|o\nthree four\nfive"),
+        (Down, NONE, "one two\nthree four\nfive|"),
+        (Home, NONE, "one two\n|three four\nfive"),
+        (End, NONE, "one two\nthree four|\nfive"),
+        (Char('a'), CTRL, "one two\n|three four\nfive"),
+        (Char('e'), CTRL, "one two\nthree four|\nfive"),
+        (Home, CTRL, "|one two\nthree four\nfive"),
+        (End, CTRL, "one two\nthree four\nfive|"),
+        (PageUp, NONE, "one tw|o\nthree four\nfive"),
+        (PageDown, NONE, "one two\nthree four\nfive|"),
+        (Left, CTRL, "one two\n|three four\nfive"),
+        (Right, CTRL, "one two\nthree four|\nfive"),
+        (Left, ALT, "one two\n|three four\nfive"),
+        (Right, ALT, "one two\nthree four|\nfive"),
+        (Char('b'), ALT, "one two\n|three four\nfive"),
+        (Char('f'), ALT, "one two\nthree four|\nfive"),
+        (Backspace, NONE, "one two\nthree|four\nfive"),
+        (Delete, NONE, "one two\nthree |our\nfive"),
+        (Backspace, CTRL, "one two\n|four\nfive"),
+        (Backspace, ALT, "one two\n|four\nfive"),
+        (Char('h'), CTRL, "one two\n|four\nfive"),
+        (Char('w'), CTRL, "one two\n|four\nfive"),
+        (Delete, CTRL, "one two\nthree |\nfive"),
+        (Char('d'), ALT, "one two\nthree |\nfive"),
+        (Char('u'), CTRL, "one two\n|four\nfive"),
+        (Char('k'), CTRL, "one two\nthree |\nfive"),
+        (Char('j'), CTRL, "one two\nthree \n|four\nfive"),
+        (Left, SHIFT, "one two\nthree[| ]four\nfive"),
+        (Down, SHIFT, "one two\nthree [four\nfive|]"),
+        (Home, SHIFT, "one two\n[|three ]four\nfive"),
+    ] {
+        let mut f = FieldRig::new(KEEP_INPUT, "");
+        f.paste(text);
+        f.key(Home, CTRL);
+        f.key(Down, NONE);
+        f.key(Right, CTRL);
+        f.key(Right, NONE);
+        f.key(code, modifiers);
+        let muxbox = f.r.ctx.app.get_muxbox_by_id("note").unwrap();
+        let editor = &muxbox.field().unwrap().editor;
+        let mut marked = editor.text().to_string();
+        let cursor = editor.cursor();
+        let range = editor.selection().unwrap_or(cursor..cursor);
+        let marks = match (range.is_empty(), cursor == range.start) {
+            (true, _) => ("|", ""),
+            (false, true) => ("[|", "]"),
+            (false, false) => ("[", "|]"),
+        };
+        marked.insert_str(range.end, marks.1);
+        marked.insert_str(range.start, marks.0);
+        assert_eq!(marked, expected, "{code:?} with {modifiers:?}");
+    }
+}
+
+#[test]
+fn undo_cut_and_copy_by_key() {
+    let mut f = FieldRig::new(KEEP_INPUT, "");
+    f.type_text("one two");
+    f.key(KeyCode::Char('z'), CTRL);
+    assert_eq!(f.text(), "one ");
+    f.key(KeyCode::Char('y'), CTRL);
+    assert_eq!(f.text(), "one two");
+    f.key(KeyCode::Char('c'), CTRL);
+    assert_eq!(f.r.display.clipboard.as_deref(), Some("one two"));
+    f.key(KeyCode::Left, CTRL | SHIFT);
+    f.key(KeyCode::Char('x'), CTRL);
+    assert_eq!(f.r.display.clipboard.as_deref(), Some("two"));
+    assert_eq!(f.text(), "one ");
+    f.key(KeyCode::Char('_'), CTRL);
+    assert_eq!(f.text(), "one two");
+}
+
+#[test]
+fn a_paste_of_many_lines_goes_in_whole_as_one_change_and_sends_nothing() {
+    let mut f = FieldRig::new(KEEP_INPUT, "");
+    f.type_text("> ");
+    f.paste("one\r\ntwo\n\tthree\n");
+    assert_eq!(f.text(), "> one\ntwo\n\tthree\n");
+    assert!(!f.sending());
+    f.key(KeyCode::Char('z'), CTRL);
+    assert_eq!(f.text(), "> ");
+}
+
+/// The presses and releases of the keys that type `text`, as a console reports a paste.
+fn keys_of(text: &str) -> Vec<TermEvent> {
+    let press = |c: char| {
+        let (code, modifiers) = match c {
+            '\n' => (KeyCode::Enter, NONE),
+            '\t' => (KeyCode::Tab, NONE),
+            '@' => (KeyCode::Char(c), CTRL | ALT),
+            c if c.is_uppercase() => (KeyCode::Char(c), SHIFT),
+            c => (KeyCode::Char(c), NONE),
+        };
+        let mut release = KeyEvent::new(code, modifiers);
+        release.kind = crossterm::event::KeyEventKind::Release;
+        [
+            TermEvent::Key(KeyEvent::new(code, modifiers)),
+            TermEvent::Key(release),
+        ]
+    };
+    text.chars().flat_map(press).collect()
+}
+
+#[test]
+fn keys_that_come_in_one_burst_are_a_paste_in_a_field_and_keys_anywhere_else() {
+    let mut f = FieldRig::new(KEEP_INPUT, "");
+    f.r.handle(Event::Burst(keys_of("First@line\n\tsecond")));
+    // The end of a long paste may come by itself.
+    f.r.handle(Event::Burst(keys_of("\n")));
+    assert_eq!(f.text(), "First@line\n\tsecond\n");
+    assert!(!f.sending());
+    // A key by itself is a key: Enter sends.
+    f.r.last_paste = None;
+    f.r.handle(Event::Burst(keys_of("\n")));
+    assert!(f.sending());
+    f.sent();
+    // In any other box each is the key it is.
+    f.key(KeyCode::Tab, NONE);
+    f.r.handle(Event::Burst(keys_of("abq")));
+    assert!(f.r.quit);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_line_and_its_enter_that_come_together_go_on_running_it_in_a_terminal() {
+    let script = "read line; echo \"got <$line>\"; sleep 600";
+    let mut r = runtime(&terminal_box(script), 90, 20);
+    pump_until(&mut r, "the terminal", |r| {
+        r.terminal_run_of("term").is_some()
+    });
+    r.handle(Event::Burst(keys_of("make all\n")));
+    pump_until(&mut r, "the line to be read", |r| {
+        screen_contains(r, "got <make all>")
+    });
+}
+
+#[test]
+fn twenty_thousand_characters_are_edited_and_reach_the_script_whole() {
+    let mut f = FieldRig::new(KEEP_INPUT, "");
+    let text: String = (0..20_000)
+        .map(|n| match n % 50 {
+            49 => '\n',
+            n if n % 7 == 6 => ' ',
+            n if n % 11 == 3 => 'é',
+            n => (b'a' + (n % 26) as u8) as char,
+        })
+        .collect();
+    f.paste(&text);
+    let started = Instant::now();
+    for _ in 0..50 {
+        f.key(KeyCode::Char('x'), NONE);
+        f.key(KeyCode::Backspace, NONE);
+    }
+    // Generous: a loaded machine draws slowly. A field that took a second a key would fail.
+    assert!(
+        started.elapsed() < Duration::from_secs(50),
+        "{:?}",
+        started.elapsed()
+    );
+    f.type_text("END");
+    f.key(KeyCode::Enter, NONE);
+    assert_eq!(f.sent(), format!("{text}END"));
+}
+
+#[test]
+fn a_failed_send_keeps_the_text_and_says_why() {
+    let fail = if cfg!(windows) {
+        "[Console]::Error.WriteLine('the queue is closed'); exit 3"
+    } else {
+        "echo 'the queue is closed' >&2; exit 3"
+    };
+    let mut f = FieldRig::new(fail, "draft: kept.txt");
+    f.type_text("an answer");
+    f.key(KeyCode::Enter, NONE);
+    pump_until(&mut f.r, "the script to fail", |r| {
+        r.executor.runs().count() == 0
+    });
+    assert!(screen_contains(&f.r, "not sent: the queue is closed"));
+    assert_eq!((f.text().as_str(), f.sending()), ("an answer", false));
+    assert_eq!(f.file("kept.txt").as_deref(), Some("an answer"));
+    f.type_text("!");
+    assert_eq!(f.text(), "an answer!");
+}
+
+#[test]
+fn a_blank_text_is_not_sent_and_says_so() {
+    let mut f = FieldRig::new(KEEP_INPUT, "");
+    f.type_text("  ");
+    f.key(KeyCode::Enter, NONE);
+    assert!(!f.sending());
+    assert!(screen_contains(&f.r, "the text is blank"));
+}
+
+#[test]
+fn a_draft_is_on_disk_as_it_is_shown_and_is_read_again_and_goes_once_it_is_sent() {
+    let mut f = FieldRig::new(KEEP_INPUT, "draft: drafts/a.txt");
+    f.type_text("half an\u{e9}");
+    // Nothing is told to stop: BoxMux could be killed here.
+    assert_eq!(f.file("drafts/a.txt").as_deref(), Some("half an\u{e9}"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let path = f.dir.path().join("drafts/a.txt");
+        let mode = std::fs::metadata(path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "its owner alone reads it");
+    }
+    let FieldRig { dir, r } = f;
+    drop(r);
+    let mut f = FieldRig::in_folder(dir, KEEP_INPUT, "draft: drafts/a.txt");
+    assert_eq!(f.text(), "half an\u{e9}");
+    assert!(screen_contains(&f.r, "half an\u{e9}"));
+    f.type_text(" answer");
+    f.key(KeyCode::Enter, NONE);
+    assert_eq!(f.sent(), "half an\u{e9} answer");
+    assert_eq!(f.file("drafts/a.txt"), None);
+    let left = std::fs::read_dir(f.dir.path().join("drafts"))
+        .unwrap()
+        .count();
+    assert_eq!(left, 0, "nothing is left beside it");
+}
+
+#[test]
+fn a_draft_that_cannot_be_read_is_never_written_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let bytes = [b'a', 0xff, b'b'];
+    std::fs::write(dir.path().join("kept.txt"), bytes).unwrap();
+    let mut f = FieldRig::in_folder(dir, KEEP_INPUT, "draft: kept.txt");
+    assert!(screen_contains(&f.r, "cannot read the draft"));
+    f.type_text("typed");
+    f.paste("pasted");
+    f.key(KeyCode::Enter, NONE);
+    assert_eq!(f.text(), "");
+    assert_eq!(std::fs::read(f.dir.path().join("kept.txt")).unwrap(), bytes);
+}
+
+#[test]
+fn a_replaced_box_keeps_the_text_of_its_field_and_another_draft_brings_its_own() {
+    let mut f = FieldRig::new(KEEP_INPUT, "draft: a.txt");
+    std::fs::write(f.dir.path().join("b.txt"), "the other").unwrap();
+    f.type_text("mine");
+    f.key(KeyCode::Left, NONE);
+    let replace = |f: &mut FieldRig, draft: &str| {
+        let json = format!(
+            r#"{{"id": "note", "title": "Again", "position": {{"x1": "0", "y1": "0", "x2": "43", "y2": "7"}},
+                "text_field": {{"script": ["cat"], "draft": "{draft}"}}}}"#
+        );
+        let reply = f.r.handle_socket(SocketFunction::ReplaceBox {
+            box_id: "note".into(),
+            new_box: json.parse().unwrap(),
+        });
+        assert!(reply.ok, "{:?}", reply.error);
+        f.r.render();
+    };
+    replace(&mut f, "a.txt");
+    f.type_text("X");
+    assert_eq!(f.text(), "minXe", "the cursor is kept too");
+    replace(&mut f, "b.txt");
+    assert_eq!(f.text(), "the other");
+    assert_eq!(f.file("a.txt").as_deref(), Some("minXe"));
+    replace(&mut f, "a.txt");
+    assert_eq!(f.text(), "minXe");
+}
+
+#[test]
+fn a_press_puts_the_cursor_and_a_drag_selects_what_typing_replaces() {
+    let mut f = FieldRig::new(KEEP_INPUT, "");
+    f.paste("one two three");
+    let at = find(&f.r, "two");
+    click(&mut f.r, at);
+    f.type_text("<");
+    assert_eq!(f.text(), "one <two three");
+    let (from, to) = (find(&f.r, "two"), find(&f.r, "three"));
+    press_at(&mut f.r, from);
+    drag_to(&mut f.r, to);
+    release_at(&mut f.r, to);
+    assert_eq!(highlighted(&f.r), ["two "]);
+    assert_eq!(
+        f.r.display.clipboard, None,
+        "a field copies when it is asked to"
+    );
+    f.type_text("2");
+    assert_eq!(f.text(), "one <2three");
+    // A double click takes the word and a triple one the line.
+    let at = find(&f.r, "one");
+    f.r.last_press = None;
+    click(&mut f.r, at);
+    click(&mut f.r, at);
+    assert_eq!(highlighted(&f.r), ["one"]);
+    click(&mut f.r, at);
+    assert_eq!(highlighted(&f.r), ["one <2three"]);
+}
+
+#[test]
+fn a_field_shows_its_cursor_as_its_text_grows_and_its_size_changes() {
+    let mut f = FieldRig::new(KEEP_INPUT, "");
+    f.paste(&"word ".repeat(100));
+    f.type_text("END");
+    assert!(screen_contains(&f.r, "END"));
+    let end = find(&f.r, "END");
+    assert_eq!(
+        f.r.display.cursor,
+        Some((end.0 + 3, end.1)),
+        "composed input goes there"
+    );
+    press_at(&mut f.r, (43, 7));
+    for corner in [(20, 5), (50, 4), (43, 7)] {
+        drag_to(&mut f.r, corner);
+        f.r.render();
+        assert!(
+            screen_contains(&f.r, "END"),
+            "{}",
+            f.r.display.rows().join("\n")
+        );
+    }
+    release_at(&mut f.r, (43, 7));
+    f.key(KeyCode::Home, CTRL);
+    assert!(!screen_contains(&f.r, "END"));
+}
+
+#[test]
+fn the_field_says_how_to_send_start_a_line_and_leave_and_ctrl_bracket_leaves_it() {
+    let mut f = FieldRig::new(KEEP_INPUT, "placeholder: Write here");
+    assert!(screen_contains(&f.r, "Write here"));
+    assert!(screen_contains(&f.r, "Enter sends · Ctrl+J: new line"));
+    assert!(f.r.display.keys_told_apart, "so Shift+Enter is not Enter");
+    f.type_text("kept");
+    assert!(!screen_contains(&f.r, "Write here"));
+    f.key(KeyCode::Char(']'), CTRL);
+    assert_eq!(focused(&f.r), ["other"]);
+    assert!(!screen_contains(&f.r, "Enter sends"));
+    assert!(!f.r.display.keys_told_apart);
+    f.key(KeyCode::Tab, SHIFT);
+    f.key(KeyCode::Tab, NONE);
+    assert_eq!(f.text(), "kept", "Tab moves the focus and types nothing");
+}
+
+#[test]
+fn another_submit_key_sends_and_enter_starts_a_line() {
+    let mut f = FieldRig::new(KEEP_INPUT, "submit_key: Ctrl+s");
+    f.type_text("one");
+    f.key(KeyCode::Enter, NONE);
+    f.type_text("two");
+    assert!(screen_contains(&f.r, "Ctrl+s sends · Enter: new line"));
+    f.key(KeyCode::Char('s'), CTRL);
+    assert_eq!(f.sent(), "one\ntwo");
+}
+
+#[test]
+fn the_socket_reads_sets_and_sends_a_field_and_tells_it_was_sent() {
+    let mut f = FieldRig::new(KEEP_INPUT, "");
+    let events = f.r.subscribers.subscribe(16);
+    let ask = |f: &mut FieldRig, function| f.r.handle_socket(function);
+    let id = || "note".to_string();
+    let reply = ask(&mut f, SocketFunction::SubmitTextField { box_id: id() });
+    assert!(reply.error.unwrap().contains("the text is blank"));
+    let text = "two\nlines".to_string();
+    let set = SocketFunction::SetTextField {
+        box_id: id(),
+        text: text.clone(),
+    };
+    assert!(ask(&mut f, set).ok);
+    let reply = ask(&mut f, SocketFunction::QueryTextField { box_id: id() });
+    assert_eq!(
+        reply.result,
+        Some(serde_json::json!({"text": "two\nlines", "sending": false}))
+    );
+    assert!(ask(&mut f, SocketFunction::SubmitTextField { box_id: id() }).ok);
+    let set = SocketFunction::SetTextField {
+        box_id: id(),
+        text: "late".into(),
+    };
+    assert!(ask(&mut f, set).error.unwrap().contains("is being sent"));
+    assert_eq!(f.sent(), text);
+    let told: Vec<Notification> = events.try_iter().collect();
+    assert!(
+        matches!(&told[0], Notification::TextSubmitted { box_id, text } if box_id == "note" && text == "two\nlines"),
+        "{told:?}"
+    );
+    assert!(
+        matches!(&told[1], Notification::ProcessEnded { .. }),
+        "{told:?}"
+    );
+    let reply = ask(
+        &mut f,
+        SocketFunction::QueryTextField {
+            box_id: "other".into(),
+        },
+    );
+    assert!(reply.error.unwrap().contains("has no text_field"));
 }

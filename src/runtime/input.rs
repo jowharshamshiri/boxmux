@@ -34,10 +34,13 @@ impl<D: Display> Runtime<D> {
             // The size it reports may already be stale; each frame asks the terminal for its
             // size as it is drawn.
             TermEvent::Resize(..) => self.redraw_whole(),
-            // Pasted text goes to the focused terminal; nothing else takes text, and nothing
-            // reaches the terminal under an open confirmation.
+            // Pasted text goes to the focused text field or terminal; nothing else takes text, and
+            // nothing reaches them under an open confirmation.
             TermEvent::Paste(_) if self.confirmation.is_some() => {}
             TermEvent::Paste(text) => {
+                if self.paste_into_field(&text) {
+                    return;
+                }
                 if let Some(run) = self.focused_terminal_run() {
                     let bytes = self
                         .executor
@@ -54,7 +57,7 @@ impl<D: Display> Runtime<D> {
     }
 
     /// The focused box of the shown layout.
-    fn focused_box_id(&self) -> Option<String> {
+    pub(super) fn focused_box_id(&self) -> Option<String> {
         self.ctx
             .app
             .get_active_layout()?
@@ -128,6 +131,19 @@ impl<D: Display> Runtime<D> {
             return;
         }
 
+        // A focused text field has every key it has a use for; the escape chord leaves it, as it
+        // leaves a terminal.
+        if let Some(box_id) = self.focused_field() {
+            if is_terminal_escape(&key) {
+                self.leave_box(&box_id);
+                self.run_key_bindings(TERMINAL_ESCAPE, None);
+                return;
+            }
+            if self.field_key(&box_id, &key) {
+                return;
+            }
+        }
+
         let Some(name) = key_name(&key) else {
             return;
         };
@@ -150,7 +166,10 @@ impl<D: Display> Runtime<D> {
                 self.copy_focused_box();
             }
             _ if redraw => self.redraw_whole(),
-            KeyCode::Esc => self.clear_selection(),
+            KeyCode::Esc => {
+                self.clear_selection();
+                self.clear_field_selection();
+            }
             KeyCode::Tab => self.move_focus(true),
             KeyCode::BackTab => self.move_focus(false),
             KeyCode::Enter if plain => {
@@ -689,6 +708,9 @@ impl<D: Display> Runtime<D> {
                     held: None,
                 }));
             }
+            BoxHit::Content { .. } if self.shows_field(&box_id) => {
+                self.press_field(&box_id, x, y, modifiers)
+            }
             BoxHit::Content { .. } => self.press_text(&box_id, x, y, modifiers),
             BoxHit::Other => self.clear_selection(),
         }
@@ -785,6 +807,10 @@ impl<D: Display> Runtime<D> {
             }
             Drag::Press(press) => self.move_press(press, x, y),
             Drag::Select { .. } => self.extend_selection(x, y),
+            Drag::Field { box_id, from, unit } => {
+                self.drag_field(&box_id, &from, unit, (x, y));
+                self.scroll_when_past_edge();
+            }
             Drag::Terminal { .. } => {}
         }
     }
@@ -816,6 +842,10 @@ impl<D: Display> Runtime<D> {
             Drag::Press(press) => return self.release_press(press, release),
             Drag::Select { .. } => return self.finish_selection(),
             Drag::Knob { .. } | Drag::Terminal { .. } => return,
+            Drag::Field { .. } => {
+                self.scroll_due = None;
+                return;
+            }
         };
         let Some(position) = self.ctx.app.get_muxbox_by_id(&box_id).map(|b| b.position) else {
             return;

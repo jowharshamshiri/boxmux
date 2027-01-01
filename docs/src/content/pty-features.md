@@ -72,7 +72,7 @@ error.
 - When the box changes size (terminal window resized, box moved or resized with the mouse),
   the PTY is resized and the program is told (on Unix it receives `SIGWINCH`), also while the
   box's corner is still being dragged. The text already there is laid out for the new width
-  (see [Lines and the box's width](#lines-and-the-boxs-width)). This holds for
+  (see [Line wrapping](#line-wrapping)). This holds for
   a box of a hidden layout too: its terminal is always the size the box has in its layout, so
   when the layout is shown the program already has the box's size.
 - A restarted program (`restart_pty_process`) starts at the size its box has then.
@@ -159,10 +159,12 @@ boxmux turns on bracketed paste in your terminal, so a paste arrives as one piec
 as key presses. It goes to the focused terminal: wrapped in `ESC [ 200 ~` and `ESC [ 201 ~`
 when the program asked for bracketed paste (mode 2004, as shells and editors do), so the
 program can tell it from typing, and as plain text otherwise. A pasted Tab goes to the program;
-it does not move the focus. When no terminal has the focus, a paste does nothing.
+it does not move the focus. A focused [text field](interactive-ui.md#writing-text) takes a paste
+as text; in any other box a paste does nothing.
 
 On Windows the console has no bracketed paste: pasted text arrives as key presses and is
-sent to the focused terminal key by key, like typing.
+sent to the focused terminal key by key, like typing. In a text field, key presses that arrive
+together, faster than anyone types, are taken as a paste, so its line breaks send nothing.
 
 ### Mouse
 
@@ -214,7 +216,7 @@ The program's cursor is drawn as a cell in reverse video, unless the program hid
 
 When the program ends, its last screen stays in the tab.
 
-### Lines and the box's width
+### Line wrapping
 
 A line longer than the terminal is wide is wrapped onto the next rows, and boxmux remembers that
 those rows are one line. When the box gets wider or narrower, every line, in the scrollback and

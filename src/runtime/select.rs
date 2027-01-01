@@ -96,16 +96,7 @@ impl<D: Display> Runtime<D> {
             self.extend_selection(x, y);
             return;
         }
-        let now = Instant::now();
-        let count = match &self.last_press {
-            Some(last) if last.at == (x, y) && now - last.when <= CLICK_AGAIN => last.count % 3 + 1,
-            _ => 1,
-        };
-        self.last_press = Some(LastPress {
-            at: (x, y),
-            when: now,
-            count,
-        });
+        let count = self.count_press(x, y);
         // Read before the selection ends, which may take the box back to its bottom.
         let near = self.span_near(box_id, x, y);
         let unit = match count {
@@ -124,6 +115,22 @@ impl<D: Display> Runtime<D> {
             _ => Unit::Line,
         };
         self.begin_selection(box_id, near, unit);
+    }
+
+    /// Counts a press on text at (`x`, `y`): 1, or 2 or 3 for the second or third of a double or
+    /// triple click.
+    pub(super) fn count_press(&mut self, x: u16, y: u16) -> u8 {
+        let now = Instant::now();
+        let count = match &self.last_press {
+            Some(last) if last.at == (x, y) && now - last.when <= CLICK_AGAIN => last.count % 3 + 1,
+            _ => 1,
+        };
+        self.last_press = Some(LastPress {
+            at: (x, y),
+            when: now,
+            count,
+        });
+        count
     }
 
     /// The character of the text of `box_id` at (`x`, `y`), or the nearest to it.
@@ -218,6 +225,11 @@ impl<D: Display> Runtime<D> {
             selection.span = span;
             self.dirty = true;
         }
+        self.scroll_when_past_edge();
+    }
+
+    /// Sees to it that the box goes on scrolling while a drag that selects is past its edge.
+    pub(super) fn scroll_when_past_edge(&mut self) {
         self.scroll_due = self.scroll_past_edge().and(
             self.scroll_due
                 .or_else(|| Some(Instant::now() + SCROLL_EVERY)),
@@ -227,7 +239,7 @@ impl<D: Display> Runtime<D> {
     /// How far, in lines and columns, a box whose text is being selected scrolls for a pointer
     /// past its edge. `None` when the pointer is not, or the box is at its end already.
     fn scroll_past_edge(&mut self) -> Option<(isize, isize)> {
-        let Some(Drag::Select { box_id }) = &self.drag else {
+        let (Drag::Select { box_id } | Drag::Field { box_id, .. }) = self.drag.as_ref()? else {
             return None;
         };
         let box_id = box_id.clone();
@@ -270,10 +282,17 @@ impl<D: Display> Runtime<D> {
         let (Some((lines, columns)), Some((x, y))) = (self.scroll_past_edge(), self.pointer) else {
             return;
         };
-        if let Some(Drag::Select { box_id }) = &self.drag {
-            let box_id = box_id.clone();
-            self.scroll_box(&box_id, lines, columns);
-            self.extend_selection(x, y);
+        match self.drag.clone() {
+            Some(Drag::Select { box_id }) => {
+                self.scroll_box(&box_id, lines, columns);
+                self.extend_selection(x, y);
+            }
+            Some(Drag::Field { box_id, from, unit }) => {
+                self.scroll_box(&box_id, lines, columns);
+                self.drag_field(&box_id, &from, unit, (x, y));
+                self.scroll_when_past_edge();
+            }
+            _ => {}
         }
     }
 

@@ -59,6 +59,17 @@ impl Shell {
         }
     }
 
+    /// What goes before a script that has an input, which is UTF-8: PowerShell reads its input in
+    /// the console's encoding unless it is told. The other shells pass the bytes on.
+    pub fn input_prelude(&self) -> &'static str {
+        match self {
+            Shell::Bash | Shell::Sh | Shell::Zsh => "",
+            Shell::Powershell | Shell::Pwsh => {
+                "[Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false\n"
+            }
+        }
+    }
+
     /// The full script text: `libs` sourced first, then the script lines.
     pub fn script_text(&self, libs: &[std::path::PathBuf], lines: &[String]) -> String {
         let mut text = String::new();

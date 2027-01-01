@@ -290,6 +290,31 @@
       ],
       "additionalProperties": false
     },
+    "text_field": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "$ref": "#/definitions/script"
+        },
+        "submit_key": {
+          "type": "string",
+          "minLength": 1,
+          "default": "Enter",
+          "description": "The key that sends the text, named as in on_keypress. With a key other than Enter, Enter starts a new line"
+        },
+        "draft": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A file the text is kept in as it is typed, until it is sent, and read from when the box is shown again. A relative path is relative to the configuration file's folder"
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "What the empty field shows"
+        }
+      },
+      "required": ["script"],
+      "additionalProperties": false
+    },
     "confirm": {
       "type": "object",
       "properties": {
@@ -592,6 +617,10 @@
           "type": "string",
           "minLength": 1,
           "description": "A file to show in the box's file tab, redrawn whenever it changes. A relative path is relative to the configuration file's folder"
+        },
+        "text_field": {
+          "$ref": "#/definitions/text_field",
+          "description": "A field to write text in, sent to a script when it is done. The box shows nothing else of its own: no content, file, choices, script or generated content"
         },
         "follow": {
           "type": "boolean",
