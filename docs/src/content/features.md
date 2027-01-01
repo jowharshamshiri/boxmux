@@ -94,7 +94,7 @@ See [Interactive UI](interactive-ui.md) and [Stream Architecture](stream-archite
   leaves. Mouse events reach the program when it asks for mouse reporting.
 - The emulator handles 256 and 24-bit color, the alternate screen, scroll regions, line drawing
   characters, wide characters, mouse modes and window titles (shown as the tab label), and
-  keeps scrollback.
+  keeps scrollback. Its text is wrapped again as the box is resized.
 - Terminal processes can be started, stopped, restarted, queried and sent input through the
   control socket.
 

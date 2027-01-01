@@ -63,7 +63,7 @@ impl<D: Display> Runtime<D> {
     }
 
     /// The live PTY run shown in the visible tab of `box_id`.
-    fn terminal_run_of(&self, box_id: &str) -> Option<RunId> {
+    pub(super) fn terminal_run_of(&self, box_id: &str) -> Option<RunId> {
         let run = self
             .ctx
             .app
@@ -741,6 +741,7 @@ impl<D: Display> Runtime<D> {
             if muxbox.position != position {
                 muxbox.position = position;
                 self.ctx.app.invalidate_layout_cache();
+                self.boxes_moved = true;
                 self.dirty = true;
             }
         }

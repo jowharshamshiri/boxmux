@@ -244,8 +244,8 @@ nothing to run, is a button whose press only reaches the subscribers.
 - **Tabs**: a box with several outputs (its content, its file, its script output, menu runs,
   socket updates) shows them as tabs in its top border; extra tabs can be closed.
 - **Embedded terminal**: `execution_mode: Pty` runs programs such as `htop`, `vim` or a shell in
-  the box, with 256 and 24-bit color, the alternate screen, mouse reporting and scrollback. A
-  program's OSC 52 clipboard copy is passed on to your terminal.
+  the box, with 256 and 24-bit color, the alternate screen, mouse reporting and scrollback, its
+  lines wrapped again as the box is resized. A program's OSC 52 clipboard copy is passed on to your terminal.
 - **Charts and tables**: bar, line, histogram, pie and scatter charts; tables from CSV or JSON
   with sorting, filtering and paging. Data can be inline or come from a script.
 - **Plugins**: shared libraries with a small C interface can draw box content.

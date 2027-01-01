@@ -559,7 +559,7 @@ Choices can open terminals too. Each one opens in its own tab:
   content: 'Pick a tool on the left'
 ```
 
-- The terminal fills the inside of the box border and is resized with the box. Programs see `TERM=xterm-256color`.
+- The terminal fills the inside of the box border and is resized with the box, its lines wrapped again at the new width. Programs see `TERM=xterm-256color`.
 - Focus the box (click it or Tab to it) to type into the program. Tab and Shift+Tab then go to the program too; Ctrl+] moves the focus out, and can be bound with `hot_keys` or `on_keypress` (for example to switch the layout).
 - A PTY box runs its script once; `refresh_interval` is not allowed on it.
 - When the program ends, its last screen stays. The border turns yellow if it exited normally or was stopped, and red if it failed. Closing its tab stops it.

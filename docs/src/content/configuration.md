@@ -543,7 +543,7 @@ A box script runs once when its layout is first shown. With a `refresh_interval`
     - htop
 ```
 
-- The terminal is the inside of the border and follows the box's size.
+- The terminal is the inside of the border and follows the box's size. Lines are wrapped again at its new width, and no text is cut.
 - While the box has focus, every key except Ctrl+] goes to the program. This includes Tab, Shift+Tab and `q`. Ctrl+] takes the focus out of the terminal and runs what `hot_keys` and `on_keypress` bind to `Ctrl+]`; see [Leaving a terminal](pty-features.md#leaving-a-terminal).
 - Mouse events go to the program only when it turned on mouse reporting.
 - A title the program sets becomes the tab label.

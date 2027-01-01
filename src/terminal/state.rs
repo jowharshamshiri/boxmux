@@ -11,6 +11,8 @@ pub const MAX_SCROLLBACK: usize = 10_000;
 pub struct SavedCursor {
     pub x: usize,
     pub y: usize,
+    /// The next character goes to the next line ([`TerminalState::wrap_pending`]).
+    pub wrap_pending: bool,
     pub attributes: TerminalCell,
     pub origin_mode: bool,
     pub auto_wrap_mode: bool,
@@ -117,11 +119,11 @@ impl TerminalState {
         }
     }
 
-    pub fn get_active_screen(&mut self) -> &mut Vec<Vec<TerminalCell>> {
+    pub fn get_active_screen(&mut self) -> &mut Vec<TerminalRow> {
         &mut self.get_active_buffer().content
     }
 
-    pub fn get_active_screen_ref(&self) -> &Vec<Vec<TerminalCell>> {
+    pub fn get_active_screen_ref(&self) -> &Vec<TerminalRow> {
         &self.get_active_buffer_ref().content
     }
 
@@ -144,6 +146,7 @@ impl TerminalState {
         let saved = SavedCursor {
             x: cursor.x,
             y: cursor.y,
+            wrap_pending: self.wrap_pending,
             attributes: self.current_attributes.clone(),
             origin_mode: self.mode.origin_mode,
             auto_wrap_mode: self.mode.auto_wrap_mode,
@@ -161,6 +164,7 @@ impl TerminalState {
             .unwrap_or(SavedCursor {
                 x: 0,
                 y: 0,
+                wrap_pending: false,
                 attributes: TerminalCell::default(),
                 origin_mode: false,
                 auto_wrap_mode: true,
@@ -176,7 +180,7 @@ impl TerminalState {
         let cursor = self.get_cursor_mut();
         cursor.x = saved.x.min(width - 1);
         cursor.y = saved.y.min(height - 1);
-        self.wrap_pending = false;
+        self.wrap_pending = saved.wrap_pending && saved.x + 1 == width;
     }
 
     /// Moves the cursor to column `x`, line `y` (0-based). In origin mode the line counts from
@@ -275,7 +279,7 @@ impl TerminalState {
     pub fn scroll_up_in_region(&mut self, lines: usize) {
         let ScrollRegion { top, bottom } = self.scroll_region;
         let keep = top == 0 && !self.use_alternate_screen;
-        let blank = vec![self.blank(); self.screen_width];
+        let blank = TerminalRow::filled(&self.blank(), self.screen_width);
         let buffer = self.get_active_buffer();
         for _ in 0..lines.min(bottom - top + 1) {
             let line = buffer.content.remove(top);
@@ -284,17 +288,50 @@ impl TerminalState {
             }
             buffer.content.insert(bottom, blank.clone());
         }
+        if top > 0 {
+            buffer.part_above(top);
+        }
+        buffer.part_above(bottom);
     }
 
     /// Scrolls the scrolling region down by `lines`: its bottom lines go away and blank lines
     /// appear at its top.
     pub fn scroll_down_in_region(&mut self, lines: usize) {
         let ScrollRegion { top, bottom } = self.scroll_region;
-        let blank = vec![self.blank(); self.screen_width];
+        let blank = TerminalRow::filled(&self.blank(), self.screen_width);
         let buffer = self.get_active_buffer();
         for _ in 0..lines.min(bottom - top + 1) {
             buffer.content.remove(bottom);
             buffer.content.insert(top, blank.clone());
+        }
+        buffer.part_above(top);
+        buffer.part_above(bottom + 1);
+    }
+
+    /// Goes on with the line in the next row, as the row the cursor is in has no room left: that
+    /// row notes that its line goes on.
+    pub fn wrap_line(&mut self) {
+        let CursorState { x, y, .. } = *self.get_cursor();
+        // A two-column character that does not fit leaves the last cell out of the line.
+        let filled = if self.wrap_pending { x + 1 } else { x };
+        self.get_cursor_mut().x = 0;
+        self.line_feed_with_scrolling();
+        let moved_down = self.get_cursor().y > y;
+        let scrolled = y == self.scroll_region.bottom;
+        let top = self.scroll_region.top;
+        let keeps = !self.use_alternate_screen;
+        let buffer = self.get_active_buffer();
+        let left = if moved_down {
+            buffer.content.get_mut(y)
+        } else if scrolled && y > top {
+            buffer.content.get_mut(y - 1)
+        } else if scrolled && y == 0 && keeps {
+            buffer.scrollback.back_mut()
+        } else {
+            None
+        };
+        if let Some(row) = left {
+            row.wrap_at(filled);
         }
     }
 
@@ -327,12 +364,14 @@ impl TerminalState {
         if y < top || y > bottom {
             return;
         }
-        let blank = vec![self.blank(); self.screen_width];
+        let blank = TerminalRow::filled(&self.blank(), self.screen_width);
         let buffer = self.get_active_buffer();
         for _ in 0..count.min(bottom - y + 1) {
             buffer.content.remove(bottom);
             buffer.content.insert(y, blank.clone());
         }
+        buffer.part_above(y);
+        buffer.part_above(bottom + 1);
         buffer.cursor.x = 0;
     }
 
@@ -344,12 +383,14 @@ impl TerminalState {
         if y < top || y > bottom {
             return;
         }
-        let blank = vec![self.blank(); self.screen_width];
+        let blank = TerminalRow::filled(&self.blank(), self.screen_width);
         let buffer = self.get_active_buffer();
         for _ in 0..count.min(bottom - y + 1) {
             buffer.content.remove(y);
             buffer.content.insert(bottom, blank.clone());
         }
+        buffer.part_above(y);
+        buffer.part_above(bottom);
         buffer.cursor.x = 0;
     }
 
@@ -365,6 +406,7 @@ impl TerminalState {
         for _ in 0..count {
             row.insert(x, blank.clone());
         }
+        row.end_line();
         repair_wide_characters(row);
     }
 
@@ -377,7 +419,8 @@ impl TerminalState {
         let row = &mut self.get_active_screen()[y];
         let count = count.min(width - x);
         row.drain(x..x + count);
-        row.resize(width, blank);
+        Vec::resize(row, width, blank);
+        row.end_line();
         repair_wide_characters(row);
     }
 
@@ -388,6 +431,9 @@ impl TerminalState {
         let to = to.min(row.len());
         if from < to {
             row[from..to].fill(blank);
+            if row.wraps_at().is_some_and(|at| to >= at) {
+                row.end_line();
+            }
             repair_wide_characters(row);
         }
     }
@@ -409,23 +455,47 @@ impl TerminalState {
     pub fn resize(&mut self, new_width: usize, new_height: usize) {
         self.joinable = None;
         let (new_width, new_height) = (new_width.max(1), new_height.max(1));
+        if (new_width, new_height) == (self.screen_width, self.screen_height) {
+            return;
+        }
         self.screen_width = new_width;
         self.screen_height = new_height;
-        self.primary_buffer.resize(new_width, new_height);
-        self.alternate_buffer.resize(new_width, new_height);
+        let [primary_saved, _] = &mut self.saved_cursor;
+        let mut places: Vec<Place> = primary_saved
+            .iter()
+            .map(|saved| Place {
+                row: saved.y,
+                column: saved.x,
+                past: saved.wrap_pending,
+            })
+            .collect();
+        // The cursor past the last column is the shown screen's.
+        let past = self.wrap_pending && !self.use_alternate_screen;
+        let past = self
+            .primary_buffer
+            .reflow(new_width, new_height, past, &mut places);
+        if let (Some(saved), Some(place)) = (primary_saved, places.first()) {
+            (saved.x, saved.y) = (place.column, place.row);
+            saved.wrap_pending = place.past;
+        }
+        self.wrap_pending = past && !self.use_alternate_screen;
+        self.alternate_buffer.crop(new_width, new_height);
         self.scroll_region = ScrollRegion {
             top: 0,
             bottom: new_height - 1,
         };
         self.tab_stops = default_tab_stops(new_width);
-        self.wrap_pending = false;
     }
 
+    /// Blanks the whole screen, which starts a new page ([`TerminalScreenBuffer::start_page`]).
     pub fn clear_screen(&mut self) {
         let blank = self.blank();
-        for row in self.get_active_screen() {
+        let buffer = self.get_active_buffer();
+        for row in &mut buffer.content {
             row.fill(blank.clone());
+            row.end_line();
         }
+        buffer.start_page();
     }
 
     /// Whether the program asked for mouse events.

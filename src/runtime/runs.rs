@@ -363,6 +363,7 @@ impl<D: Display> Runtime<D> {
         if let Some(muxbox) = self.ctx.app.get_muxbox_by_id_mut(&box_id) {
             if let Some(stream) = muxbox.streams.get_mut(&stream_id) {
                 stream.content = snapshot.lines;
+                stream.origins = snapshot.origins;
                 if let Some(title) = snapshot.title.filter(|t| !t.trim().is_empty()) {
                     stream.label = title;
                 }
@@ -657,6 +658,7 @@ fn open_run_tab<'a>(
     stream.run = Some(run);
     stream.status = StreamStatus::Running;
     stream.terminal = terminal;
+    stream.emulator = active.pty().map(|session| session.emulator().clone());
     Some(stream)
 }
 

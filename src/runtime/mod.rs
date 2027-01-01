@@ -21,11 +21,13 @@ use crate::model::bounds::{Bounds, InputBounds};
 use crate::model::common::ExecutionMode;
 use crate::model::stream::{RunId, RunOrigin};
 use crate::platform::ProcessSignal;
+use crate::render::box_view::{offset_for_percent, percent_for_offset};
 use crate::render::screen::ScreenBuffer;
 use crate::runtime::display::Display;
 use crate::runtime::event::Event;
 use crate::runtime::executor::{Executor, RunSpec};
 use crate::runtime::files::FileBoxes;
+use crate::runtime::pty::TerminalSize;
 use crate::runtime::runs::PendingTab;
 use crate::runtime::subscribers::Subscribers;
 use crate::socket::protocol::Notification;
@@ -120,6 +122,8 @@ pub struct Runtime<D: Display> {
     /// The frame currently on screen; `None` forces a complete redraw.
     frame: Option<ScreenBuffer>,
     dirty: bool,
+    /// A box changed its place since the terminals were last fitted to their boxes.
+    boxes_moved: bool,
     last_present: Option<Instant>,
     title: Option<String>,
     quit: bool,
@@ -178,6 +182,7 @@ impl<D: Display> Runtime<D> {
             confirmation: None,
             frame: None,
             dirty: true,
+            boxes_moved: false,
             last_present: None,
             title: None,
             quit: false,
@@ -358,31 +363,87 @@ impl<D: Display> Runtime<D> {
         self.dirty = true;
     }
 
-    /// Matches every PTY's size to the content area of the box it is shown in, in that box's own
-    /// layout, shown or not: a terminal in a hidden layout is the size it will be shown at.
+    /// Matches every terminal's size to the content area of the box it is shown in, in that box's
+    /// own layout, shown or not: a terminal in a hidden layout is the size it will be shown at.
+    /// The screen of a program that has ended is fitted too, so its text follows the box.
     fn resize_terminals(&mut self) {
-        let runs: Vec<_> = self
-            .executor
-            .runs()
-            .filter(|(_, run)| run.pty().is_some())
-            .map(|(id, run)| (*id, run.target_box.clone()))
+        self.boxes_moved = false;
+        let terminals: Vec<(String, String)> = self
+            .ctx
+            .app
+            .layouts
+            .iter()
+            .flat_map(|layout| layout.get_all_muxboxes())
+            .flat_map(|muxbox| {
+                let terminals = muxbox.streams.values().filter(|s| s.emulator.is_some());
+                terminals.map(|stream| (muxbox.id.clone(), stream.id.clone()))
+            })
             .collect();
-        for (run, box_id) in runs {
-            let Some(size) = self
+        for (box_id, stream_id) in terminals {
+            let size = self
                 .ctx
                 .app
                 .box_bounds(&box_id)
                 .as_ref()
-                .and_then(terminal_size)
-            else {
-                continue;
-            };
-            if let Some(session) = self.executor.get_mut(run).and_then(|r| r.pty_mut()) {
-                if let Err(e) = session.resize(size) {
-                    log::warn!("{}", e);
-                }
+                .and_then(terminal_size);
+            if let Some(size) = size {
+                self.fit_terminal(&box_id, &stream_id, size);
             }
         }
+    }
+
+    /// Gives the terminal shown in tab `stream_id` of `box_id` the size `size`, its program
+    /// told of it while it runs, and shows its text laid out at that size. A box at its bottom
+    /// stays there; one scrolled up keeps the text at its top in place.
+    fn fit_terminal(&mut self, box_id: &str, stream_id: &str, size: TerminalSize) {
+        let Some(muxbox) = self.ctx.app.get_muxbox_by_id_mut(box_id) else {
+            return;
+        };
+        let visible = muxbox
+            .get_selected_stream()
+            .is_some_and(|s| s.id == stream_id);
+        let scroll = muxbox.current_vertical_scroll();
+        let Some(stream) = muxbox.streams.get_mut(stream_id) else {
+            return;
+        };
+        let Some(emulator) = stream.emulator.clone() else {
+            return;
+        };
+        let (cols, rows) = (usize::from(size.cols), usize::from(size.rows));
+        let reading = {
+            let emulator = emulator.lock();
+            let state = emulator.get_terminal_state();
+            if (state.screen_width, state.screen_height) == (cols, rows) {
+                return;
+            }
+            let most = stream.content.len().saturating_sub(state.screen_height);
+            let top = offset_for_percent(scroll, most);
+            let origin = stream.origins.get(top).copied();
+            origin.filter(|_| top < most && !state.use_alternate_screen)
+        };
+        let session = stream.run.and_then(|run| self.executor.get_mut(run));
+        match session.and_then(|run| run.pty_mut()) {
+            Some(session) => {
+                if let Err(e) = session.resize(size) {
+                    log::warn!("{}", e);
+                    return;
+                }
+            }
+            None => emulator.lock().resize_screen(cols, rows),
+        }
+        {
+            let emulator = emulator.lock();
+            stream.content = emulator.display_lines();
+            stream.origins = emulator.row_origins();
+        }
+        let most = stream.content.len().saturating_sub(rows);
+        if visible {
+            muxbox.vertical_scroll = Some(match reading {
+                Some(place) => percent_for_offset(stream.row_at(place), most),
+                None => 100.0,
+            });
+        }
+        self.dirty = true;
     }
 
     /// The views of the shown layout's boxes as they would be drawn now. Under an open
@@ -408,6 +469,9 @@ impl<D: Display> Runtime<D> {
                 self.quit = true;
                 return;
             }
+        }
+        if self.boxes_moved {
+            self.resize_terminals();
         }
         let screen = self.ctx.app.screen();
         if let Err(e) = self.display.reassert_modes() {
@@ -569,9 +633,9 @@ impl<D: Display> Runtime<D> {
 }
 
 /// The terminal size of a PTY shown in a box at `bounds`: the whole inside of the border.
-fn terminal_size(bounds: &Bounds) -> Option<crate::runtime::pty::TerminalSize> {
+fn terminal_size(bounds: &Bounds) -> Option<TerminalSize> {
     let inner = bounds.shrink(1, 1)?;
-    Some(crate::runtime::pty::TerminalSize {
+    Some(TerminalSize {
         rows: u16::try_from(inner.height()).unwrap_or(u16::MAX),
         cols: u16::try_from(inner.width()).unwrap_or(u16::MAX),
     })

@@ -2701,3 +2701,134 @@ app:
     let narrow = runtime(&chart("{top: 2, left: 5, right: 4}"), 30, 10);
     assert_eq!(find(&narrow, "too small"), (6, 3));
 }
+
+/// A terminal box at the top left, its inside 30 columns wide, whose program is `script`.
+fn terminal_box(script: &str) -> String {
+    format!(
+        r#"
+app:
+  layouts:
+    - id: main
+      root: true
+      children:
+        - id: term
+          title: Terminal
+          position: {{x1: "0", y1: "0", x2: "31", y2: "9"}}
+          tab_order: 1
+          execution_mode: Pty
+          script: [{}]
+"#,
+        serde_json::to_string(script).unwrap()
+    )
+}
+
+/// Prints `text`, then waits ([`LONG_RUNNING`]), or ends when `ends`.
+fn prints(text: &str, ends: bool) -> String {
+    match (cfg!(windows), ends) {
+        (true, true) => format!("Write-Output '{text}'"),
+        (true, false) => format!("Write-Output '{text}'; Start-Sleep 600"),
+        (false, true) => format!("echo '{text}'"),
+        (false, false) => format!("echo '{text}'; sleep 600"),
+    }
+}
+
+const SENTENCE: &str = "one line of text that is longer than thirty columns";
+
+/// Whether the first two rows of the box of [`terminal_box`] hold [`SENTENCE`] wrapped at
+/// `width` columns.
+fn sentence_wrapped_at(runtime: &Runtime<MemoryDisplay>, width: usize) -> bool {
+    let row = |y: usize| -> String { runtime.display.rows()[y].chars().skip(1).collect() };
+    let (first, rest) = SENTENCE.split_at(width.min(SENTENCE.len()));
+    row(1).starts_with(first) && row(2).starts_with(if rest.is_empty() { "  " } else { rest })
+}
+
+#[test]
+fn a_terminal_follows_its_box_while_its_corner_is_dragged() {
+    let mut r = runtime(&terminal_box(&prints(SENTENCE, false)), 90, 20);
+    pump_until(&mut r, "the sentence", |r| sentence_wrapped_at(r, 30));
+    let run = r.terminal_run_of("term").unwrap();
+    r.handle(mouse(MouseEventKind::Down(MouseButton::Left), 31, 9));
+    for (x, width) in [(45, 44), (70, 69), (29, 28), (41, 40)] {
+        r.handle(mouse(MouseEventKind::Drag(MouseButton::Left), x, 9));
+        r.render();
+        assert!(
+            sentence_wrapped_at(&r, width),
+            "with the corner held at {x}:\n{}",
+            r.display.rows().join("\n")
+        );
+        let told = r.executor.get(run).unwrap().pty().unwrap().size();
+        assert_eq!(usize::from(told.cols), width, "the program is told too");
+    }
+    r.handle(mouse(MouseEventKind::Up(MouseButton::Left), 41, 9));
+}
+
+#[test]
+fn a_terminal_s_text_follows_the_size_of_the_screen() {
+    let yaml = terminal_box(&prints(SENTENCE, false)).replace("x2: \"31\"", "x2: \"100%\"");
+    let mut r = runtime(&yaml, 32, 20);
+    pump_until(&mut r, "the sentence", |r| sentence_wrapped_at(r, 30));
+    r.display.set_size(72, 20);
+    r.handle(Event::Input(TermEvent::Resize(72, 20)));
+    r.render();
+    assert!(
+        sentence_wrapped_at(&r, 70),
+        "{}",
+        r.display.rows().join("\n")
+    );
+}
+
+#[test]
+fn the_text_of_an_ended_program_follows_its_box() {
+    let mut r = runtime(&terminal_box(&prints(SENTENCE, true)), 90, 20);
+    pump_until(&mut r, "the program to end", |r| {
+        sentence_wrapped_at(r, 30) && r.terminal_run_of("term").is_none()
+    });
+    r.handle(mouse(MouseEventKind::Down(MouseButton::Left), 31, 9));
+    r.handle(mouse(MouseEventKind::Drag(MouseButton::Left), 70, 9));
+    r.handle(mouse(MouseEventKind::Up(MouseButton::Left), 70, 9));
+    r.render();
+    assert!(
+        sentence_wrapped_at(&r, 69),
+        "{}",
+        r.display.rows().join("\n")
+    );
+}
+
+#[test]
+fn a_terminal_scrolled_up_keeps_the_text_at_its_top_in_place_over_a_resize() {
+    let script = if cfg!(windows) {
+        "1..40 | ForEach-Object { \"row $_ of a text that wraps in a narrow box\" }; Start-Sleep 600"
+    } else {
+        "for n in $(seq 1 40); do echo \"row $n of a text that wraps in a narrow box\"; done; sleep 600"
+    };
+    let mut r = runtime(&terminal_box(script), 90, 20);
+    pump_until(&mut r, "the last row", |r| screen_contains(r, "row 40 of"));
+    for _ in 0..8 {
+        r.handle(mouse(MouseEventKind::ScrollUp, 5, 5));
+    }
+    r.render();
+    let top = |r: &Runtime<MemoryDisplay>| -> String {
+        let row = r.display.rows()[1].clone();
+        row.trim_matches(['│', '█', ' ']).to_string()
+    };
+    let reading = top(&r);
+    assert!(!screen_contains(&r, "row 40 of"), "scrolled up");
+    r.handle(mouse(MouseEventKind::Down(MouseButton::Left), 31, 9));
+    r.handle(mouse(MouseEventKind::Drag(MouseButton::Left), 70, 9));
+    r.render();
+    let line = top(&r);
+    assert!(
+        line.contains(&reading),
+        "'{reading}' was at the top, now '{line}'"
+    );
+    for x in [20, 31] {
+        r.handle(mouse(MouseEventKind::Drag(MouseButton::Left), x, 9));
+        r.render();
+        let now = top(&r);
+        assert!(
+            line.contains(&now),
+            "'{line}' was at the top, and with the corner at {x} it is '{now}'"
+        );
+    }
+    r.handle(mouse(MouseEventKind::Up(MouseButton::Left), 31, 9));
+}

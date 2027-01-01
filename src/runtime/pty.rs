@@ -4,7 +4,7 @@
 use crate::model::stream::RunId;
 use crate::platform::ProcessTree;
 use crate::runtime::event::{Event, RunEvent, RunOutcome};
-use crate::terminal::Emulator;
+use crate::terminal::{RowOrigin, SharedEmulator};
 use crossbeam_channel::Sender;
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
 use std::io::{Read, Write};
@@ -34,7 +34,7 @@ pub struct PtySession {
     /// program exits, which ends the terminal's output there.
     master: Arc<Mutex<Option<Box<dyn MasterPty + Send>>>>,
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
-    emulator: Arc<Mutex<Emulator>>,
+    emulator: SharedEmulator,
     /// Set by the reader when the screen changed and the runtime has not looked at it yet;
     /// one notification is sent per transition to set.
     dirty: Arc<AtomicBool>,
@@ -42,13 +42,13 @@ pub struct PtySession {
     size: TerminalSize,
 }
 
-/// Locks state shared with the reader thread. If the reader panicked while holding the lock,
-/// the emulator may be half-updated; the session is unusable and the runtime is told so.
+/// Locks state shared with the session's threads. If one panicked while holding the lock, the
+/// log says so.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     match mutex.lock() {
         Ok(guard) => guard,
         Err(poisoned) => {
-            log::error!("PTY session state was poisoned by a panic in its reader thread");
+            log::error!("PTY session state was poisoned by a panic in one of its threads");
             poisoned.into_inner()
         }
     }
@@ -92,10 +92,10 @@ impl PtySession {
             return Err("the PTY process has no process id".to_string());
         };
         let tree = ProcessTree::new(pid);
-        let emulator = Arc::new(Mutex::new(Emulator::with_screen_size(
+        let emulator = SharedEmulator::with_screen_size(
             usize::from(size.cols.max(1)),
             usize::from(size.rows.max(1)),
-        )));
+        );
         let dirty = Arc::new(AtomicBool::new(false));
         let master = Arc::new(Mutex::new(Some(pair.master)));
 
@@ -198,20 +198,31 @@ impl PtySession {
             .map_err(|e| format!("cannot write to the PTY process: {}", e))
     }
 
-    /// Changes the terminal size seen by the process (it receives SIGWINCH) and the emulator.
+    /// The terminal's screen, which stays after the session ends.
+    pub fn emulator(&self) -> &SharedEmulator {
+        &self.emulator
+    }
+
+    /// Changes the size of the terminal's screen and tells the process (it receives SIGWINCH).
+    /// The screen is resized first, so what the process draws on hearing of its new size is
+    /// drawn on a screen of that size; when the process cannot be told, the screen goes back.
     pub fn resize(&mut self, size: TerminalSize) -> Result<(), String> {
         if size == self.size {
             return Ok(());
         }
-        // A pseudo-console closed at its program's exit has no process left to tell; the
-        // emulator still shows the program's last screen at the box's size.
+        let fit = |size: TerminalSize| {
+            self.emulator
+                .lock()
+                .resize_screen(usize::from(size.cols.max(1)), usize::from(size.rows.max(1)))
+        };
+        fit(size);
+        // A pseudo-console closed at its program's exit has no process left to tell.
         if let Some(master) = lock(&self.master).as_ref() {
-            master
-                .resize(size.to_pty_size())
-                .map_err(|e| format!("cannot resize the pseudo-terminal: {}", e))?;
+            if let Err(e) = master.resize(size.to_pty_size()) {
+                fit(self.size);
+                return Err(format!("cannot resize the pseudo-terminal: {}", e));
+            }
         }
-        lock(&self.emulator)
-            .resize_screen(usize::from(size.cols.max(1)), usize::from(size.rows.max(1)));
         self.size = size;
         Ok(())
     }
@@ -221,10 +232,11 @@ impl PtySession {
     /// while the snapshot is taken triggers another update.
     pub fn snapshot(&self) -> TerminalSnapshot {
         self.dirty.store(false, Ordering::Release);
-        let mut emulator = lock(&self.emulator);
+        let mut emulator = self.emulator.lock();
         TerminalSnapshot {
             clipboard: emulator.take_clipboard_writes(),
             lines: emulator.display_lines(),
+            origins: emulator.row_origins(),
             title: emulator.get_current_terminal_title(),
             mouse_reporting: emulator.get_terminal_state().is_mouse_reporting_enabled(),
             application_cursor_keys: emulator.get_terminal_state().mode.cursor_key_mode,
@@ -236,7 +248,9 @@ impl PtySession {
     /// markers when it asked for them (mode 2004), so it can tell a paste from typing. The
     /// end marker is taken out of the text, so a paste cannot end the bracket early.
     pub fn paste_bytes(&self, text: &str) -> Vec<u8> {
-        let bracketed = lock(&self.emulator)
+        let bracketed = self
+            .emulator
+            .lock()
             .get_terminal_state()
             .mode
             .bracketed_paste_mode;
@@ -249,7 +263,8 @@ impl PtySession {
 
     /// Whether the program switched the arrow keys to application mode (DECCKM).
     pub fn application_cursor_keys(&self) -> bool {
-        lock(&self.emulator)
+        self.emulator
+            .lock()
             .get_terminal_state()
             .mode
             .cursor_key_mode
@@ -257,7 +272,8 @@ impl PtySession {
 
     /// Whether the program asked to receive mouse events.
     pub fn mouse_reporting(&self) -> bool {
-        lock(&self.emulator)
+        self.emulator
+            .lock()
             .get_terminal_state()
             .is_mouse_reporting_enabled()
     }
@@ -272,7 +288,8 @@ impl PtySession {
         row: usize,
         modifiers: crate::terminal::MouseModifiers,
     ) -> Option<String> {
-        lock(&self.emulator)
+        self.emulator
+            .lock()
             .get_terminal_state()
             .generate_mouse_report(event_type, column, row, button, modifiers)
     }
@@ -284,7 +301,7 @@ impl PtySession {
 /// console host cannot close while its output is not read.
 fn read_output(
     reader: &mut dyn Read,
-    emulator: &Mutex<Emulator>,
+    emulator: &SharedEmulator,
     writer: &Mutex<Box<dyn Write + Send>>,
     dirty: &AtomicBool,
     notify: impl Fn(),
@@ -295,7 +312,7 @@ fn read_output(
             Ok(0) => return,
             Ok(n) => {
                 let responses = {
-                    let mut emulator = lock(emulator);
+                    let mut emulator = emulator.lock();
                     emulator.process_bytes(&buffer[..n]);
                     emulator.take_responses()
                 };
@@ -344,6 +361,8 @@ pub struct TerminalSnapshot {
     /// write cannot be copied.
     pub clipboard: Vec<Result<String, String>>,
     pub lines: Vec<String>,
+    /// Where each of the lines is in the terminal's text.
+    pub origins: Vec<RowOrigin>,
     pub title: Option<String>,
     pub mouse_reporting: bool,
     pub application_cursor_keys: bool,

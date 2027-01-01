@@ -70,7 +70,9 @@ error.
 - The terminal size is the inside of the box's border: the whole area within the border,
   without the one-column margin that text boxes have.
 - When the box changes size (terminal window resized, box moved or resized with the mouse),
-  the PTY is resized and the program is told (on Unix it receives `SIGWINCH`). This holds for
+  the PTY is resized and the program is told (on Unix it receives `SIGWINCH`), also while the
+  box's corner is still being dragged. The text already there is laid out for the new width
+  (see [Lines and the box's width](#lines-and-the-boxs-width)). This holds for
   a box of a hidden layout too: its terminal is always the size the box has in its layout, so
   when the layout is shown the program already has the box's size.
 - A restarted program (`restart_pty_process`) starts at the size its box has then.
@@ -206,6 +208,21 @@ The program's cursor is drawn as a cell in reverse video, unless the program hid
 (`ESC [ ? 25 l`). Cursor shapes (DECSCUSR) are not drawn.
 
 When the program ends, its last screen stays in the tab.
+
+### Lines and the box's width
+
+A line longer than the terminal is wide is wrapped onto the next rows, and boxmux remembers that
+those rows are one line. When the box gets wider or narrower, every line, in the scrollback and
+on the screen, is wrapped again at the new width, so no text is cut and making a box narrow and
+wide again brings its text back as it was. The cursor stays on its character. The text of a
+program that has ended follows its box too.
+
+A box that shows the newest output keeps showing it. One you scrolled up keeps the text at its
+top in place. When a box gets taller, lines that had scrolled off the top show again, except
+those from before the program last cleared the screen; on Windows the new rows are empty.
+
+On the alternate screen nothing is wrapped again: a full-screen program draws itself for its new
+size. The screen behind it is, and is right when the program ends.
 
 ### Terminal emulator
 

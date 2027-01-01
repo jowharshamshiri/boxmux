@@ -564,6 +564,243 @@ fn resizing_keeps_the_bottom_lines_and_the_cursor_on_them() {
     assert_eq!(crate::utils::strip_ansi_codes(&lines[0]).trim_end(), "1");
 }
 
+/// The rows a box shows for `emulator`, scrollback and screen, without colors, blank ends and the
+/// empty rows after the last.
+fn shown(emulator: &Emulator) -> Vec<String> {
+    let mut rows: Vec<String> = emulator
+        .display_lines()
+        .iter()
+        .map(|row| crate::utils::strip_ansi_codes(row).trim_end().to_string())
+        .collect();
+    while rows.last().is_some_and(|row| row.is_empty()) {
+        rows.pop();
+    }
+    rows
+}
+
+#[test]
+fn a_wrapped_line_is_laid_out_again_when_the_terminal_widens() {
+    let mut emulator = after(5, 6, "one two three\r\nnext");
+    assert_eq!(shown(&emulator), ["one t", "wo th", "ree", "next"]);
+    emulator.resize_screen(9, 6);
+    assert_eq!(shown(&emulator), ["one two t", "hree", "next"]);
+    emulator.resize_screen(40, 6);
+    assert_eq!(shown(&emulator), ["one two three", "next"]);
+}
+
+#[test]
+fn a_line_is_wrapped_and_not_cut_when_the_terminal_narrows() {
+    let mut emulator = after(20, 4, "one two three\r\nnext");
+    emulator.resize_screen(6, 4);
+    assert_eq!(shown(&emulator), ["one tw", "o thre", "e", "next"]);
+    // What no longer fits on the screen is in the scrollback.
+    emulator.resize_screen(3, 4);
+    assert_eq!(
+        shown(&emulator),
+        ["one", " tw", "o t", "hre", "e", "nex", "t"]
+    );
+    assert_eq!(emulator.get_processed_text(), "hre\ne\nnex\nt");
+}
+
+#[test]
+fn narrowing_and_widening_again_gives_every_line_back_as_it_was() {
+    let input = "first \x1b[31mred and long\x1b[0m line\r\n\r\n日本語の文章です。ok\r\n\
+        \x1b]8;;https://e.com\x1b\\a link of several words\x1b]8;;\x1b\\\r\n  indented\r\nlast";
+    let mut emulator = after(40, 5, input);
+    let before = emulator.display_lines();
+    for (width, height) in [(7, 3), (1, 1), (5, 9), (2, 4), (13, 2), (40, 5)] {
+        if width == 1 {
+            // One column has no room for a two-column character, the only thing a width loses.
+            continue;
+        }
+        emulator.resize_screen(width, height);
+    }
+    assert_eq!(emulator.display_lines(), before);
+    // A scrollback that narrowing takes over its limit keeps every line.
+    let mut emulator = Emulator::with_screen_size(20, 3);
+    for n in 0..MAX_SCROLLBACK {
+        emulator.process_string(&format!("line {n:06} of many\r\n"));
+    }
+    let before = shown(&emulator);
+    emulator.resize_screen(4, 3);
+    emulator.resize_screen(20, 3);
+    assert!(shown(&emulator) == before, "no line was lost");
+}
+
+#[test]
+fn a_two_column_character_moves_to_the_next_row_whole_and_back() {
+    let mut emulator = after(5, 4, "日本語");
+    assert_eq!(shown(&emulator), ["日本", "語"]);
+    emulator.resize_screen(3, 4);
+    assert_eq!(shown(&emulator), ["日", "本", "語"]);
+    // The cell left empty at a row's end is no part of the line.
+    emulator.resize_screen(6, 4);
+    assert_eq!(shown(&emulator), ["日本語"]);
+    // A space written there is.
+    let mut emulator = after(5, 4, "abcd 日");
+    emulator.resize_screen(10, 4);
+    assert_eq!(shown(&emulator), ["abcd 日"]);
+}
+
+#[test]
+fn the_cursor_stays_on_its_character_over_a_resize() {
+    // At the end of what was typed, wherever the line's end comes to be.
+    let mut emulator = after(6, 5, "> several words");
+    let mut typed = "> several words".to_string();
+    for (width, next) in [20, 4, 5, 3, 18, 19, 9, 40]
+        .into_iter()
+        .zip("12345678".chars())
+    {
+        emulator.resize_screen(width, 5);
+        emulator.process_string(&next.to_string());
+        typed.push(next);
+        // A row's last blank is not in what is shown of it.
+        let text = shown(&emulator).concat().replace(' ', "");
+        assert_eq!(text, typed.replace(' ', ""), "at {width}");
+    }
+    assert_eq!(shown(&emulator), [typed]);
+    // In the middle of a line, and in blank cells past the end of one.
+    let mut emulator = after(10, 4, "abcdefghij\x1b[1;7H");
+    emulator.resize_screen(4, 4);
+    assert_eq!((emulator.get_cursor_x(), emulator.get_cursor_y()), (2, 1));
+    emulator.process_string("G");
+    assert_eq!(shown(&emulator), ["abcd", "efGh", "ij"]);
+    let mut emulator = after(4, 4, "one\r\nab\x1b[3C");
+    emulator.resize_screen(10, 4);
+    emulator.process_string("|");
+    assert_eq!(shown(&emulator), ["one", "ab |"]);
+}
+
+#[test]
+fn a_saved_cursor_stays_on_its_character_over_a_resize() {
+    let mut emulator = after(10, 4, "abcdefgh\x1b[1;6H\x1b7\x1b[3;1H");
+    emulator.resize_screen(4, 4);
+    emulator.process_string("\x1b8F");
+    assert_eq!(shown(&emulator), ["abcd", "eFgh"]);
+}
+
+#[test]
+fn rows_parted_by_erasing_inserting_or_scrolling_are_lines_of_their_own() {
+    for (what, sequence, expected) in [
+        ("nothing", "", vec!["abcdefgh"]),
+        (
+            "the end of the first row erased",
+            "\x1b[1;4H\x1b[K",
+            vec!["abc", "efgh"],
+        ),
+        (
+            "the end of the first row written anew",
+            "\x1b[1;4HX",
+            vec!["abcX", "efgh"],
+        ),
+        (
+            "a character deleted",
+            "\x1b[1;1H\x1b[P",
+            vec!["bcd", "efgh"],
+        ),
+        (
+            "a character inserted",
+            "\x1b[1;1H\x1b[@",
+            vec![" abc", "efgh"],
+        ),
+        (
+            "a row inserted between",
+            "\x1b[2;1H\x1b[L",
+            vec!["abcd", "", "efgh"],
+        ),
+        ("the first row deleted", "\x1b[1;1H\x1b[M", vec!["efgh"]),
+        (
+            "the second row deleted",
+            "\x1b[2;1H\x1b[Mnew",
+            vec!["abcd", "new"],
+        ),
+        (
+            "the rows under the first scrolled",
+            "\x1b[2;4r\x1b[S",
+            vec!["abcd"],
+        ),
+        (
+            "the second row erased",
+            "\x1b[2;1H\x1b[2Knew",
+            vec!["abcdnew"],
+        ),
+    ] {
+        let mut emulator = after(4, 4, &format!("abcdefgh{sequence}"));
+        emulator.resize_screen(12, 4);
+        assert_eq!(shown(&emulator), expected, "{what}");
+    }
+}
+
+#[test]
+fn a_line_that_wraps_as_the_screen_scrolls_is_one_line() {
+    for height in [1, 2, 3] {
+        let mut emulator = after(4, height, "one\r\nabcdefghijkl\r\nend");
+        emulator.resize_screen(20, height);
+        assert_eq!(
+            shown(&emulator),
+            ["one", "abcdefghijkl", "end"],
+            "on {height} rows"
+        );
+    }
+}
+
+#[test]
+fn the_alternate_screen_is_not_laid_out_again_and_the_screen_behind_it_is() {
+    let mut emulator = after(6, 4, "one two three\x1b[?1049h\x1b[Habcdefgh");
+    emulator.resize_screen(13, 4);
+    assert_eq!(emulator.get_processed_text(), "abcdef\ngh");
+    emulator.process_string("\x1b[?1049l!");
+    assert_eq!(shown(&emulator), ["one two three", "!"]);
+    emulator.resize_screen(14, 4);
+    assert_eq!(shown(&emulator), ["one two three!"]);
+}
+
+#[test]
+fn a_row_of_background_color_fills_its_row_and_no_other() {
+    let mut emulator = after(8, 4, "\x1b[44mab\x1b[K\x1b[0m\r\nnext");
+    emulator.resize_screen(4, 4);
+    assert_eq!(shown(&emulator), ["ab", "next"]);
+    let blue = |x: usize| emulator.terminal_state.get_active_screen_ref()[0][x].bg_color;
+    assert_eq!(blue(3), Some(TermColor::Indexed(4)));
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a_screen_with_room_shows_scrolled_lines_again_but_none_from_before_it_was_erased() {
+    let mut emulator = after(10, 2, "1\r\n2\r\n3\r\n4");
+    emulator.resize_screen(10, 3);
+    assert_eq!(emulator.get_processed_text(), "2\n3\n4");
+    assert_eq!(emulator.get_cursor_y(), 2);
+    for erase in ["\x1b[2J\x1b[H", "\x1b[H\x1b[J"] {
+        let mut emulator = after(10, 2, &format!("1\r\n2\r\n3{erase}$ "));
+        emulator.resize_screen(6, 4);
+        assert_eq!(emulator.get_processed_text(), "$", "after {erase:?}");
+        assert_eq!((emulator.get_cursor_x(), emulator.get_cursor_y()), (2, 0));
+    }
+}
+
+#[test]
+fn a_line_keeps_its_number_over_a_resize_and_as_others_scroll_away() {
+    let origins = |emulator: &Emulator| -> Vec<(usize, usize)> {
+        let origins = emulator.row_origins();
+        origins.iter().map(|o| (o.line, o.offset)).collect()
+    };
+    let mut emulator = after(4, 2, "abcdefghij\r\nsecond\r\nlast");
+    assert_eq!(
+        origins(&emulator),
+        [(0, 0), (0, 4), (0, 8), (1, 0), (1, 4), (2, 0)]
+    );
+    emulator.resize_screen(5, 2);
+    assert_eq!(origins(&emulator), [(0, 0), (0, 5), (1, 0), (1, 5), (2, 0)]);
+    // The first row goes, then all that scrolled off.
+    let buffer = &mut emulator.terminal_state.primary_buffer;
+    buffer.max_scrollback = buffer.scrollback.len();
+    emulator.process_string("\r\n");
+    assert_eq!(origins(&emulator)[0], (0, 5));
+    emulator.process_string("\x1b[3J");
+    assert_eq!(origins(&emulator), [(2, 0), (3, 0)]);
+}
+
 #[test]
 fn screen_alignment_fills_the_screen() {
     assert_eq!(text(3, 2, "\x1b#8"), "EEE\nEEE");

@@ -2,6 +2,7 @@
 //! knows whether a run (a script or PTY process) is currently feeding it.
 
 use crate::model::choice::Choice;
+use crate::terminal::{RowOrigin, SharedEmulator};
 use std::fmt;
 
 /// Identifies one execution of a script or PTY session, unique for the lifetime of the process.
@@ -120,6 +121,10 @@ pub struct Stream {
     pub run: Option<RunId>,
     /// Whether the content is a terminal screen rendered by a PTY session.
     pub terminal: bool,
+    /// The terminal whose screen the content is, from its program's start and after its end.
+    pub emulator: Option<SharedEmulator>,
+    /// For a terminal, where each row of the content is in the terminal's text.
+    pub origins: Vec<RowOrigin>,
 }
 
 impl Stream {
@@ -133,6 +138,8 @@ impl Stream {
             status: StreamStatus::Idle,
             run: None,
             terminal: false,
+            emulator: None,
+            origins: Vec::new(),
         }
     }
 
@@ -146,6 +153,8 @@ impl Stream {
             status: StreamStatus::Idle,
             run: None,
             terminal: false,
+            emulator: None,
+            origins: Vec::new(),
         }
     }
 
@@ -159,6 +168,8 @@ impl Stream {
             status: StreamStatus::Idle,
             run: None,
             terminal: false,
+            emulator: None,
+            origins: Vec::new(),
         }
     }
 
@@ -172,6 +183,8 @@ impl Stream {
             status: StreamStatus::Idle,
             run: None,
             terminal,
+            emulator: None,
+            origins: Vec::new(),
         }
     }
 
@@ -185,6 +198,8 @@ impl Stream {
             status: StreamStatus::Idle,
             run: None,
             terminal: false,
+            emulator: None,
+            origins: Vec::new(),
         }
     }
 
@@ -203,6 +218,14 @@ impl Stream {
     /// (see [`crate::text`]).
     pub fn set_text(&mut self, text: &str) {
         self.content = crate::text::sanitize_output(text);
+    }
+
+    /// The row of a terminal's content that shows `place` of its text: the last one that begins
+    /// at or before it, or the first when that text has gone.
+    pub fn row_at(&self, place: RowOrigin) -> usize {
+        self.origins
+            .partition_point(|origin| *origin <= place)
+            .saturating_sub(1)
     }
 
     /// Appends `text`, split into lines and cleaned like [`Stream::set_text`].

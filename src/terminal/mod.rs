@@ -5,12 +5,16 @@
 mod buffer;
 mod cell;
 mod perform;
+mod row;
+mod shared;
 mod state;
 #[cfg(test)]
 mod tests;
 
 pub use buffer::*;
 pub use cell::*;
+pub use row::{Place, RowOrigin, TerminalRow};
+pub use shared::SharedEmulator;
 pub use state::*;
 
 use crate::link::Link;
@@ -87,6 +91,26 @@ impl Emulator {
         let state = &self.terminal_state;
         let buffer = state.get_active_buffer_ref();
         buffer.to_content_lines(!state.use_alternate_screen, buffer.cursor.visible)
+    }
+
+    /// Where each row of [`Emulator::display_lines`] is in the terminal's text. A line keeps its
+    /// number as others scroll away or the width changes.
+    pub fn row_origins(&self) -> Vec<RowOrigin> {
+        let mut next = self.terminal_state.get_active_buffer_ref().first;
+        let origin = |row: &TerminalRow| {
+            let origin = next;
+            next = origin.after(row);
+            origin
+        };
+        self.shown_rows().map(origin).collect()
+    }
+
+    /// The rows a box shows for this terminal ([`Emulator::display_lines`]).
+    fn shown_rows(&self) -> impl Iterator<Item = &TerminalRow> {
+        let state = &self.terminal_state;
+        let buffer = state.get_active_buffer_ref();
+        let history = (!state.use_alternate_screen).then_some(&buffer.scrollback);
+        history.into_iter().flatten().chain(&buffer.content)
     }
 
     /// The text of the screen, without colors, trailing spaces or trailing empty lines.
@@ -177,6 +201,10 @@ impl Emulator {
             row[x + 1] = continuation;
         }
         row[x] = cell;
+        // What was written over the end of a wrapped row ends there, unless it wraps in turn.
+        if row.wraps_at().is_some_and(|at| end >= at) {
+            row.end_line();
+        }
     }
 
     /// Applies one SGR sequence. Parameters come either separated by semicolons

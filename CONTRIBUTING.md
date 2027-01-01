@@ -38,7 +38,7 @@ src/
                      socket commands, the terminal display
   socket/            the control socket: protocol, client and server
   platform/          Unix and Windows specifics: shells, process trees, signals
-  ansi_processor.rs  the terminal emulator behind PTY boxes
+  terminal/          the terminal emulator behind PTY boxes
   chart.rs, table.rs charts and tables drawn as text
   plugin.rs          loading plugins through the C ABI
   text.rs            cleaning script output for display

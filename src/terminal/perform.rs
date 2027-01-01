@@ -30,8 +30,7 @@ impl Perform for Emulator {
         let fits = state.get_cursor().x + width <= screen_width;
         if state.wrap_pending || !fits {
             if auto_wrap {
-                state.get_cursor_mut().x = 0;
-                state.line_feed_with_scrolling();
+                state.wrap_line();
             } else {
                 state.get_cursor_mut().x = screen_width.saturating_sub(width);
             }
@@ -336,8 +335,11 @@ impl Perform for Emulator {
                 // RIS: back to the power-on state, keeping the size and the scrollback.
                 let (width, height) = (state.screen_width, state.screen_height);
                 let scrollback = std::mem::take(&mut state.primary_buffer.scrollback);
+                let first = state.primary_buffer.first;
                 *state = TerminalState::new(width, height);
                 state.primary_buffer.scrollback = scrollback;
+                state.primary_buffer.first = first;
+                state.primary_buffer.start_page();
             }
             (b"", b'D') => state.line_feed_with_scrolling(),
             (b"", b'E') => {
@@ -370,6 +372,7 @@ impl Perform for Emulator {
                 };
                 for row in state.get_active_screen() {
                     row.fill(filled.clone());
+                    row.end_line();
                 }
                 state.scroll_region = ScrollRegion {
                     top: 0,
@@ -394,6 +397,7 @@ impl Emulator {
         let CursorState { x, y, .. } = *state.get_cursor();
         let (width, height) = (state.screen_width, state.screen_height);
         match mode {
+            0 if (x, y) == (0, 0) => state.clear_screen(),
             0 => {
                 state.erase_cells(y, x, width);
                 for line in y + 1..height {
@@ -407,7 +411,7 @@ impl Emulator {
                 state.erase_cells(y, 0, x + 1);
             }
             2 => state.clear_screen(),
-            3 => state.get_active_buffer().scrollback.clear(),
+            3 => state.get_active_buffer().clear_scrollback(),
             _ => {}
         }
     }
