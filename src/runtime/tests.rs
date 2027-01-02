@@ -640,9 +640,9 @@ app:
     assert_eq!(find(&runtime, "here"), (73, 9));
 }
 
-/// The handlebar's arrangement: a box at the top, `needs` rows counted from the top, then one in
+/// A narrow panel's arrangement: a box at the top, `needs` rows counted from the top, then one in
 /// every row below it to the screen's bottom.
-const HANDLEBAR: &str = r#"
+const PANEL: &str = r#"
 app:
   layouts:
     - id: main
@@ -655,13 +655,13 @@ app:
         - id: log
           title: Log
           position: {x1: "0%", y1: "6", x2: "100%", y2: "100%"}
-          content: "11:40:04 a worker moved to a fresh worktree"
+          content: "11:40:04 a job started on the day's changes"
 "#;
 
-/// What is wrong with the handlebar on screen, Needs you six rows tall: row 0 holds Needs you's
+/// What is wrong with the panel on screen, Needs you six rows tall: row 0 holds Needs you's
 /// top border and nothing else, and each box's bottom border is on its own last row, the log's
 /// on the screen's last row.
-fn handlebar_problems(rows: &[String]) -> Vec<String> {
+fn panel_problems(rows: &[String]) -> Vec<String> {
     let last = rows.len() - 1;
     let edges = |y: usize| (rows[y].chars().next(), rows[y].chars().last());
     let mut problems = Vec::new();
@@ -684,9 +684,9 @@ fn each_frame_is_drawn_for_the_size_the_terminal_has_when_it_is_drawn() {
     // A terminal can change size without the runtime being told: one resized before boxmux
     // listens for resizes never says so. Each frame is still laid out for the terminal as it
     // is, every box's bottom border on its own last row.
-    let mut runtime = runtime(HANDLEBAR, 55, 30);
+    let mut runtime = runtime(PANEL, 55, 30);
     assert_eq!(
-        handlebar_problems(&runtime.display.rows()),
+        panel_problems(&runtime.display.rows()),
         Vec::<String>::new()
     );
     for (cols, rows) in [(55, 26), (55, 20), (55, 33), (60, 26), (48, 9), (55, 26)] {
@@ -695,7 +695,7 @@ fn each_frame_is_drawn_for_the_size_the_terminal_has_when_it_is_drawn() {
         let shown = runtime.display.rows();
         assert_eq!(shown.len(), usize::from(rows));
         assert_eq!(
-            handlebar_problems(&shown),
+            panel_problems(&shown),
             Vec::<String>::new(),
             "at {}x{}:\n{}",
             cols,

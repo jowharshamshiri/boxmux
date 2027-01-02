@@ -198,8 +198,8 @@ impl LiveBoxMux {
     }
 
     /// Starts boxmux in a terminal that draws like `screen`, with no theme given: boxmux asks the
-    /// terminal for its background color, as the handlebar's BoxMux does, and waits up to a
-    /// second for an answer this test terminal gives only when the test does.
+    /// terminal for its background color, and waits up to a second for an answer this test
+    /// terminal gives only when the test does.
     #[cfg(unix)]
     fn spawn_asking_background(fixture: &Fixture, config: &Path, screen: Screen) -> LiveBoxMux {
         Self::start(fixture, config, &[], screen, false)
@@ -2414,18 +2414,18 @@ app:
     }
 }
 
-/// The rows Needs you takes in the handlebar the musher saw: its borders and fourteen rows of
-/// buttons, the most wsb-gangline gives it.
+/// The rows Needs you takes in a narrow panel seen in use: its borders and fourteen rows of
+/// buttons.
 const NEEDS: usize = 16;
 
-/// The last line of the swing's log; it is the log box's last row once the log is scrolled to
+/// The last line of the panel's log; it is the log box's last row once the log is scrolled to
 /// its end.
 const LAST_LOG_LINE: &str = "LAST LOG LINE";
 
-/// The handlebar's arrangement as wsb-gangline lays it out: Needs you at the top, `needs` rows
-/// tall, counted from the top, with its buttons; the swing's log in every row below it to the
+/// A narrow panel of boxes beside a pane, as one seen in use: Needs you at the top, `needs` rows
+/// tall, counted from the top, with its buttons; a log in every row below it to the
 /// screen's bottom, wrapped and scrolled to its last line.
-fn handlebar(needs: usize) -> String {
+fn panel(needs: usize) -> String {
     let log_script = if cfg!(windows) {
         "Get-Content log.txt"
     } else {
@@ -2436,7 +2436,7 @@ app:
   layouts:
     - id: main
       root: true
-      title: swing
+      title: panel
       children:
         - id: needs
           title: "Needs you: 5 (click to act)"
@@ -2450,19 +2450,19 @@ app:
               content: "⟳ Refresh"
               script: ["echo refresh"]
             - id: plan
-              content: "? parser plan: 4 design questions before building the save-as caps (answer tomorrow)"
+              content: "? parser plan: 4 design questions before building the save-as menu (answer tomorrow)"
               script: ["echo plan"]
             - id: fix
-              content: "▸ Before the process-fix lands: bring lab2 to today's cli 1.863 / cli-xy 0.91.601 (lab is done)"
+              content: "▸ Before the release goes out: bring the second server to version 1.863.601 (the first is done)"
               script: ["echo fix"]
             - id: rerun
-              content: "● Mac: rerun the fixed monitor proof of the process-stop fix (asks for sudo once) — running: its terminal"
+              content: "● Tests: rerun the mended monitor test of the process-stop fix (asks you first once) — running: its terminal"
               script: ["echo rerun"]
             - id: question
-              content: "⚑ Question (product): lungo 1.120.164 is on the way"
+              content: "⚑ Question (product): version 1.120.164 is on the way"
               script: ["echo question"]
         - id: log
-          title: What the swing is doing
+          title: What is being done now
           position: {x1: "0%", y1: "LOG_FIRST", x2: "100%", y2: "100%"}
           border_color: green
           overflow_behavior: wrap
@@ -2474,28 +2474,28 @@ app:
     .replace("LOG_SCRIPT", log_script)
 }
 
-/// A fixture holding the handlebar's configuration and the swing's log it shows.
-fn handlebar_fixture() -> (Fixture, PathBuf) {
+/// A fixture holding the panel's configuration and the log it shows.
+fn panel_fixture() -> (Fixture, PathBuf) {
     let fixture = Fixture::new();
     let mut log: Vec<String> = (1..=30)
         .map(|n| {
             format!(
-                "11:{:02}:04 worker {} moved to a fresh worktree from main and runs QuickRust on a guest",
+                "11:{:02}:04 job {} started on the changes of the day and builds them for every system",
                 n, n
             )
         })
         .collect();
     log.push(LAST_LOG_LINE.to_string());
     fs::write(fixture.path("log.txt"), log.join("\n") + "\n").unwrap();
-    let config = fixture.write_config(&handlebar(NEEDS));
+    let config = fixture.write_config(&panel(NEEDS));
     (fixture, config)
 }
 
-/// What is wrong with the handlebar `screen` shows, Needs you `needs` rows tall: each box's
+/// What is wrong with the panel `screen` shows, Needs you `needs` rows tall: each box's
 /// border must run down its sides and end on its own last row, Needs you's top border alone on
 /// row 0, the log's bottom border on the screen's last row with the log's last line just above
 /// it, and the screen never scrolled.
-fn handlebar_problems(screen: &Screen, needs: usize) -> Vec<String> {
+fn panel_problems(screen: &Screen, needs: usize) -> Vec<String> {
     let last = screen.height - 1;
     let mut problems = Vec::new();
     if screen.scrolled > 0 {
@@ -2522,7 +2522,7 @@ fn handlebar_problems(screen: &Screen, needs: usize) -> Vec<String> {
         needs,
         '┌',
         &['┐'],
-        "What the swing is doing",
+        "What is being done now",
         "the log's top border",
     );
     for y in needs + 1..last {
@@ -2534,32 +2534,32 @@ fn handlebar_problems(screen: &Screen, needs: usize) -> Vec<String> {
 }
 
 impl LiveBoxMux {
-    /// Waits until the screen shows the handlebar laid out for the terminal's size, Needs you
-    /// `needs` rows tall (see [`handlebar_problems`]).
-    fn wait_for_handlebar(&mut self, needs: usize) {
+    /// Waits until the screen shows the panel laid out for the terminal's size, Needs you
+    /// `needs` rows tall (see [`panel_problems`]).
+    fn wait_for_panel(&mut self, needs: usize) {
         let what = format!(
-            "the handlebar laid out for {}x{}",
+            "the panel laid out for {}x{}",
             self.screen.width, self.screen.height
         );
-        self.wait_for_screen(&what, |screen| handlebar_problems(screen, needs));
+        self.wait_for_screen(&what, |screen| panel_problems(screen, needs));
     }
 }
 
 #[test]
-fn every_box_of_the_handlebar_ends_on_its_own_last_row_at_every_height() {
-    // 55x26 is the pane the musher saw the log's bottom border on row 0 in; 19 rows leave the
+fn every_box_of_a_narrow_panel_ends_on_its_own_last_row_at_every_height() {
+    // 55x26 is a pane seen with the log's bottom border on row 0; 19 rows leave the
     // log one row between its borders.
     for (cols, rows) in [(55, 26), (55, 19), (55, 33), (48, 50), (60, 26)] {
-        let (fixture, config) = handlebar_fixture();
+        let (fixture, config) = panel_fixture();
         let mut app = LiveBoxMux::spawn_in(&fixture, &config, &[], Screen::new(cols, rows));
-        app.wait_for_handlebar(NEEDS);
+        app.wait_for_panel(NEEDS);
     }
 }
 
 #[test]
 #[cfg(unix)]
 fn a_terminal_resized_as_boxmux_starts_and_back_and_forth_is_drawn_at_each_size_it_has() {
-    // The handlebar opens 60 columns wide and its pane is sized after: here while boxmux asks the
+    // The panel opens 60 columns wide and its pane is sized after: here while boxmux asks the
     // terminal for its background color, which it does after reading the terminal's size and
     // before it draws anything.
     for (from, to) in [
@@ -2567,7 +2567,7 @@ fn a_terminal_resized_as_boxmux_starts_and_back_and_forth_is_drawn_at_each_size_
         ((55, 20), (55, 26)),
         ((55, 26), (48, 33)),
     ] {
-        let (fixture, config) = handlebar_fixture();
+        let (fixture, config) = panel_fixture();
         let mut app =
             LiveBoxMux::spawn_asking_background(&fixture, &config, Screen::new(from.0, from.1));
         let start = Instant::now();
@@ -2582,13 +2582,13 @@ fn a_terminal_resized_as_boxmux_starts_and_back_and_forth_is_drawn_at_each_size_
         app.resize(to.0, to.1);
         // The device attributes end the question: the terminal does not say its background.
         app.send("\x1b[?62;22c");
-        app.wait_for_handlebar(NEEDS);
+        app.wait_for_panel(NEEDS);
         // A shrink and a grow back before boxmux draws, then a size of its own.
         app.resize(to.0, to.1 - 1);
         app.resize(to.0, to.1);
-        app.wait_for_handlebar(NEEDS);
+        app.wait_for_panel(NEEDS);
         app.resize(to.0 + 7, to.1 + 4);
-        app.wait_for_handlebar(NEEDS);
+        app.wait_for_panel(NEEDS);
     }
 }
 

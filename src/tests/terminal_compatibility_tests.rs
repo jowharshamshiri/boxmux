@@ -188,7 +188,7 @@ mod tests {
             .for_each(|c| processor.process_bytes(&[c as u8]));
 
         // Add sample process entry
-        let process_line = "\x1b[33m 1234\x1b[0m bahram    20   0  145768  12234   8956 S   0.3  0.8   0:01.23 \x1b[1mboxmux\x1b[0m\n";
+        let process_line = "\x1b[33m 1234\x1b[0m user      20   0  145768  12234   8956 S   0.3  0.8   0:01.23 \x1b[1mboxmux\x1b[0m\n";
         processor.process_bytes(process_line.as_bytes());
 
         let content = processor.get_processed_text();
@@ -199,7 +199,7 @@ mod tests {
 
         // Should contain process information
         assert!(content.contains("1234"));
-        assert!(content.contains("bahram"));
+        assert!(content.contains("user"));
         assert!(content.contains("boxmux"));
     }
 
