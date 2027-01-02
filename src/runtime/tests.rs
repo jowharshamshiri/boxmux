@@ -3279,8 +3279,23 @@ fn a_drag_over_a_terminal_without_the_focus_selects_whatever_its_program_takes()
     assert!(!screen_contains(&r, "^[[<"));
 }
 
+/// Has Ctrl+C interrupt the programs this process starts from now on. On Windows a process may be
+/// started with Ctrl+C ignored, and all it starts then ignore it as well.
+#[cfg(windows)]
+fn let_ctrl_c_interrupt() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetConsoleCtrlHandler(handler: *const std::ffi::c_void, add: i32) -> i32;
+    }
+    // SAFETY: with no handler named, the call sets a flag of this process and reads no memory.
+    let set = unsafe { SetConsoleCtrlHandler(std::ptr::null(), 0) };
+    assert_ne!(set, 0, "{}", std::io::Error::last_os_error());
+}
+
 #[test]
 fn ctrl_c_in_a_running_terminal_reaches_its_program_with_text_selected() {
+    #[cfg(windows)]
+    let_ctrl_c_interrupt();
     let mut r = runtime(&terminal_box(&prints(SENTENCE, false)), 90, 20);
     pump_until(&mut r, "the sentence", |r| sentence_wrapped_at(r, 30));
     select(&mut r, "line", "line");

@@ -607,7 +607,20 @@ fn narrowing_and_widening_again_gives_every_line_back_as_it_was() {
     let input = "first \x1b[31mred and long\x1b[0m line\r\n\r\n日本語の文章です。ok\r\n\
         \x1b]8;;https://e.com\x1b\\a link of several words\x1b]8;;\x1b\\\r\n  indented\r\nlast";
     let mut emulator = after(40, 5, input);
-    let before = emulator.display_lines();
+    // Where a screen that grows shows no line of its scrollback again, a row of the scrollback has
+    // no blanks after its text, and the screen has empty rows below.
+    let lines = |emulator: &Emulator| {
+        let mut rows = emulator.display_lines();
+        if !ROOM_SHOWS_SCROLLBACK {
+            for row in &mut rows {
+                row.truncate(row.trim_end().len());
+            }
+            let used = rows.iter().rposition(|row| !row.is_empty());
+            rows.truncate(used.map_or(0, |last| last + 1));
+        }
+        rows
+    };
+    let before = lines(&emulator);
     for (width, height) in [(7, 3), (1, 1), (5, 9), (2, 4), (13, 2), (40, 5)] {
         if width == 1 {
             // One column has no room for a two-column character, the only thing a width loses.
@@ -615,7 +628,7 @@ fn narrowing_and_widening_again_gives_every_line_back_as_it_was() {
         }
         emulator.resize_screen(width, height);
     }
-    assert_eq!(emulator.display_lines(), before);
+    assert_eq!(lines(&emulator), before);
     // A scrollback that narrowing takes over its limit keeps every line.
     let mut emulator = Emulator::with_screen_size(20, 3);
     for n in 0..MAX_SCROLLBACK {

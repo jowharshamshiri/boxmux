@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 /// Whether a screen with room left shows lines of its scrollback again. On Windows it does not:
 /// the console host keeps a screen of its own, with no scrollback, adds empty rows at the bottom
 /// of it as it grows, and places the cursor by that screen.
-const ROOM_SHOWS_SCROLLBACK: bool = cfg!(not(windows));
+pub(super) const ROOM_SHOWS_SCROLLBACK: bool = cfg!(not(windows));
 
 #[derive(Debug, Clone)]
 pub struct TerminalScreenBuffer {

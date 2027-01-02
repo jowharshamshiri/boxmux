@@ -1349,6 +1349,13 @@ impl Screen {
                     self.last = None;
                     i += 1;
                 }
+                // ConPTY moves the cursor back with it.
+                0x08 => {
+                    self.x = self.x.saturating_sub(1);
+                    self.wrap_pending = false;
+                    self.last = None;
+                    i += 1;
+                }
                 byte if byte < 0x20 => {
                     self.last = None;
                     i += 1;
@@ -3228,7 +3235,11 @@ fn a_text_is_written_over_several_lines_edited_resized_and_sent() {
     app.send("e.");
     app.wait_for_text("first line.");
     // To the end, a word deleted, then the start of the second line joined to the first.
-    app.send("\x1b[1;5F\x1b\x7f\x1b[H\x7f and \x1b[F!");
+    // Alt+Backspace comes last in what is sent, as a key pressed does: ConPTY drops its bytes,
+    // ESC DEL, where more follow in the same write.
+    app.send("\x1b[1;5F\x1b\x7f");
+    app.wait_until_gone("here");
+    app.send("\x1b[H\x7f and \x1b[F!");
     app.wait_for_text("first line. and second word !");
     app.resize(20, 12);
     app.wait_for_text("first line. and");
